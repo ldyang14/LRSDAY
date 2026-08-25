@@ -15,6 +15,24 @@ Long-read sequencing technologies have become increasingly popular in genome pro
 
 ![LRSDAY_flowchart](https://github.com/yjx1217/LRSDAY/blob/master/LRSDAY_flowchart.png)
 
+## Alternative EviAnn nuclear-gene module
+
+`Project_Template/09.Nuclear_Gene_Annotation_eviann` is an alternative to the
+MAKER/EVM-based `09.Nuclear_Gene_Annotation` module. Configure the prefix,
+assembly, mitochondrial sequence names, transcript evidence, protein evidence,
+and thread count at the top of its script, then run it from that module
+directory. It runs EviAnn Case 2, adds tRNAscan-SE features, and writes the
+standard LRSDAY nuclear-gene GFF3 plus protein, transcript, and PoFF files.
+`install_dependencies.sh` downloads the official EviAnn GitHub release tarball
+and installs its external minimap2 and HISAT2 dependencies. The module obtains
+their paths and the tRNAscan-SE path from the generated `env.sh`. The runner
+supports both LRSDAY's legacy tRNAscan-SE output and newer tRNAscan-SE versions
+with native GFF3 output.
+
+To use its results in module 14, change the three nuclear annotation paths in
+`14.Gene_Orthology_Identification/LRSDAY.14.Gene_Orthology_Identification.sh`
+from `09.Nuclear_Gene_Annotation` to `09.Nuclear_Gene_Annotation_eviann`.
+
 
 ## Citations
 Jia-Xing Yue & Gianni Liti. (2018) Long-read sequencing data analysis for yeasts. *Nature Protocols*, 13:1213–1231. 
@@ -63,4 +81,3 @@ This protocol is designed for a desktop or computing server running an x86-64-bi
 * virtualenv v15.1.0 or newer (https://virtualenv.pypa.io)
 * wget (https://www.gnu.org/software/wget/)
 * zlib and zlib-devel (https://zlib.net/)
-

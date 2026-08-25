@@ -22,10 +22,31 @@ clean () {
 }
 
 download () {
-  url=$1
-  download_location=$2
-  echo "Downloading $url to $download_location"
-  wget -c --no-check-certificate $url -O $download_location
+    local source=$1
+    local download_location=$2
+    local local_path
+
+    if [[ $source == file://* ]]; then
+        local_path=${source#file://}
+    elif [[ -f $source ]]; then
+        local_path=$source
+    else
+        echo "Downloading $source to $download_location"
+        wget -c --no-check-certificate "$source" -O "$download_location"
+        return
+    fi
+
+    if [[ ! -f $local_path ]]; then
+        echo "Local dependency file does not exist: $local_path" >&2
+        return 1
+    fi
+    if [[ $local_path -ef $download_location ]]; then
+        echo "Using local dependency file: $local_path"
+        return
+    fi
+
+    echo "Copying local dependency file $local_path to $download_location"
+    cp -f -- "$local_path" "$download_location"
 }
 
 clone () {
@@ -136,6 +157,9 @@ NANOPLOT_VERSION="1.40.0" # released on 2022.04.08
 # for genome assembly
 MINIMAP2_VERSION="2.22" # released on 2021.08.07
 MINIMAP2_DOWNLOAD_URL="https://github.com/lh3/minimap2/releases/download/v${MINIMAP2_VERSION}/minimap2-${MINIMAP2_VERSION}_x64-linux.tar.bz2"
+
+HISAT2_VERSION="2.2.1" # released on 2020.07.24
+HISAT2_DOWNLOAD_URL="https://github.com/DaehwanKimLab/hisat2/archive/refs/tags/v${HISAT2_VERSION}.tar.gz"
 
 CANU_VERSION="2.2" # released on 2021.08.27
 CANU_DOWNLOAD_URL="https://github.com/marbl/canu/releases/download/v${CANU_VERSION}/canu-${CANU_VERSION}.Linux-amd64.tar.xz"
@@ -282,6 +306,9 @@ RAPSEARCH_DOWNLOAD_URL="https://sourceforge.net/projects/rapsearch2/files/RAPSea
 
 TRNASCAN_VERSION="1.3.1" #
 TRNASCAN_DOWNLOAD_URL="http://eddylab.org/software/tRNAscan-SE/tRNAscan-SE.tar.gz"
+
+EVIANN_VERSION="2.0.5"
+EVIANN_DOWNLOAD_URL="https://github.com/alekseyzimin/EviAnn_release/releases/download/v${EVIANN_VERSION}/EviAnn-${EVIANN_VERSION}.tar.gz"
 
 SNOSCAN_VERSION="0.9.1" #
 SNOSCAN_DOWNLOAD_URL="http://eddylab.org/software/snoscan/snoscan.tar.gz"
@@ -520,13 +547,14 @@ if [ -z $(check_installed $miniconda3_dir) ]; then
         $miniconda3_dir/conda config --add channels https://anaconda.mirrors.sjtug.sjtu.edu.cn/cloud/bioconda
         $miniconda3_dir/conda config --add channels https://anaconda.mirrors.sjtug.sjtu.edu.cn/cloud/conda-forge
     else 
-	$miniconda3_dir/conda config --add channels defaults
-	$miniconda3_dir/conda config --add channels bioconda
+	# $miniconda3_dir/conda config --add channels defaults
+    $miniconda3_dir/conda config --remove channels defaults
 	$miniconda3_dir/conda config --add channels conda-forge
+    $miniconda3_dir/conda config --add channels bioconda
     fi
     $miniconda3_dir/conda config --set show_channel_urls yes
     $miniconda3_dir/conda config --set ssl_verify no
-    $miniconda3_dir/conda config --set channel_priority flexible
+    $miniconda3_dir/conda config --set channel_priority strict
     cd $build_dir
     rm Miniconda3-${MINICONDA3_VERSION}-Linux-x86_64.sh 
     note_installed $miniconda3_dir
@@ -613,6 +641,24 @@ if [ -z $(check_installed $minimap2_dir) ]; then
     note_installed $minimap2_dir
 fi
 PATH=$minimap2_dir:${PATH}
+
+# --------------- HISAT2 ------------------
+echo ""
+echo "[$(timestamp)] Installing HISAT2 ..."
+hisat2_dir="$build_dir/hisat2-${HISAT2_VERSION}"
+if [ -z "$(check_installed "$hisat2_dir")" ]; then
+    cd "$build_dir"
+    clean "$build_dir/hisat2-${HISAT2_VERSION}"
+    echo "Download HISAT2-v${HISAT2_VERSION}"
+    download "$HISAT2_DOWNLOAD_URL" "hisat2-${HISAT2_VERSION}.tar.gz"
+    tar xvzf "hisat2-${HISAT2_VERSION}.tar.gz"
+    cd "$hisat2_dir"
+    make -j "$MAKE_JOBS"
+    cd "$build_dir"
+    rm "hisat2-${HISAT2_VERSION}.tar.gz"
+    note_installed "$hisat2_dir"
+fi
+PATH="$hisat2_dir:${PATH}"
 
 # --------------- samtools -----------------
 echo ""
@@ -1299,6 +1345,28 @@ if [ -z $(check_installed $trnascan_dir) ]; then
     note_installed $trnascan_dir
 fi
 
+# --------------- EviAnn ------------------
+eviann_root="$build_dir/EviAnn-${EVIANN_VERSION}"
+eviann_dir="$eviann_root/bin"
+echo ""
+echo "[$(timestamp)] Installing EviAnn ..."
+if [ -z "$(check_installed "$eviann_dir")" ]; then
+    cd "$build_dir"
+    clean "$eviann_root"
+    echo "Download EviAnn-v${EVIANN_VERSION} release"
+    download "$EVIANN_DOWNLOAD_URL" "EviAnn-${EVIANN_VERSION}.tar.gz"
+    tar xvzf "EviAnn-${EVIANN_VERSION}.tar.gz"
+    cd "$eviann_root"
+    ./install.sh
+    cd "$build_dir"
+    rm "EviAnn-${EVIANN_VERSION}.tar.gz"
+    if [ ! -x "$eviann_dir/eviann.sh" ]; then
+        echo "EviAnn installation did not produce $eviann_dir/eviann.sh"
+        exit 1
+    fi
+    note_installed "$eviann_dir"
+fi
+
 # --------------- snoscan ------------------
 snoscan_dir="$build_dir/snoscan-${SNOSCAN_VERSION}"
 echo ""
@@ -1854,6 +1922,7 @@ echo "export miniconda3_dir=${miniconda3_dir}" >> env.sh
 echo "export porechop_dir=${porechop_dir}" >> env.sh
 echo "export filtlong_dir=${filtlong_dir}" >> env.sh
 echo "export minimap2_dir=${minimap2_dir}" >> env.sh
+echo "export hisat2_dir=${hisat2_dir}" >> env.sh
 echo "export canu_dir=${canu_dir}" >> env.sh
 # echo "export whatshap_dir=${whatshap_dir}" >> env.sh
 echo "export flye_dir=${flye_dir}" >> env.sh
@@ -1901,6 +1970,7 @@ echo "export snap_dir=${snap_dir}" >> env.sh
 echo "export ZOE=${snap_dir}/Zoe" >> env.sh
 echo "export rapsearch_dir=${rapsearch_dir}" >> env.sh
 echo "export trnascan_dir=${trnascan_dir}" >> env.sh
+echo "export eviann_dir=${eviann_dir}" >> env.sh
 echo "export snoscan_dir=${snoscan_dir}" >> env.sh
 echo "export repeatmasker_dir=${repeatmasker_dir}" >> env.sh
 echo "export trf_dir=${trf_dir}" >> env.sh
