@@ -23,6 +23,25 @@ ref_PoFF_gff="$LRSDAY_HOME/data/SGDref.PoFF.gff" # The path of the reference gen
 
 debug="no" # Whether to keep intermediate files for debugging. Use "yes" if prefer to keep intermediate files, otherwise use "no". Default = "no".
 
+ref_PoFF_faa_copy="$prefix.lrsday.ref.PoFF.faa"
+ref_PoFF_gff_copy="$prefix.lrsday.ref.PoFF.gff"
+query_nuclear_PoFF_faa_copy="$prefix.lrsday.query.nuclear_genome.PoFF.faa"
+query_nuclear_PoFF_gff_copy="$prefix.lrsday.query.nuclear_genome.PoFF.gff"
+query_mitochondrial_PoFF_faa_copy="$prefix.lrsday.query.mitochondrial_genome.PoFF.faa"
+query_mitochondrial_PoFF_gff_copy="$prefix.lrsday.query.mitochondrial_genome.PoFF.gff"
+
+cleanup_orthology_inputs () {
+    rm -f -- \
+        "$ref_PoFF_faa_copy" \
+        "$ref_PoFF_gff_copy" \
+        "$query_nuclear_PoFF_faa_copy" \
+        "$query_nuclear_PoFF_gff_copy" \
+        "$query_mitochondrial_PoFF_faa_copy" \
+        "$query_mitochondrial_PoFF_gff_copy" \
+        "proteinortho_cache_${prefix}.log"
+}
+trap cleanup_orthology_inputs EXIT
+
 #######################################
 # process the pipeline
 
@@ -30,16 +49,16 @@ test_file_existence () {
     filename=$1
     if [[ ! -f $filename ]]
     then
-	echo "The file $filename does not exists! Process terminated!"
-	exit
+        echo "The file $filename does not exists! Process terminated!"
+        exit 1
     fi
 }
 
 test_file_existence $ref_PoFF_faa
 test_file_existence $ref_PoFF_gff
 
-cp $ref_PoFF_faa ref.PoFF.faa
-cp $ref_PoFF_gff ref.PoFF.gff
+cp -- "$ref_PoFF_faa" "$ref_PoFF_faa_copy"
+cp -- "$ref_PoFF_gff" "$ref_PoFF_gff_copy"
 
 # process nuclear gene annotation
 if [[ ! -z $input_nuclear_genome_gff ]]
@@ -47,11 +66,11 @@ then
     echo "The variable input_nuclear_genome_gff has been specified, so expecting input files specified for query_nuclear_genome_PoFF_faa and query_nuclear_genome_PoFF_gff"
     test_file_existence $query_nuclear_genome_PoFF_faa
     test_file_existence $query_nuclear_genome_PoFF_gff
-    cp $query_nuclear_genome_PoFF_faa query.nuclear_genome.PoFF.faa
-    cp $query_nuclear_genome_PoFF_gff query.nuclear_genome.PoFF.gff
-    proteinortho_nuclear_genome_input="query.nuclear_genome.PoFF.faa ref.PoFF.faa"
+    cp -- "$query_nuclear_genome_PoFF_faa" "$query_nuclear_PoFF_faa_copy"
+    cp -- "$query_nuclear_genome_PoFF_gff" "$query_nuclear_PoFF_gff_copy"
+    proteinortho_nuclear_genome_input="$query_nuclear_PoFF_faa_copy $ref_PoFF_faa_copy"
     $proteinortho_dir/proteinortho -cpus=$threads -p=blastp -binpath=$blast_dir -singles -synteny -project="$prefix.nuclear_genome" $proteinortho_nuclear_genome_input
-    perl $LRSDAY_HOME/scripts/update_gff3_by_proteinortho.pl -i $input_nuclear_genome_gff -x $prefix.nuclear_genome.proteinortho.tsv -r ref.PoFF.faa -q query.nuclear_genome.PoFF.faa -o $prefix.nuclear_genome.SGD_orthology_mapped.gff3
+    perl $LRSDAY_HOME/scripts/update_gff3_by_proteinortho.pl -i $input_nuclear_genome_gff -x $prefix.nuclear_genome.proteinortho.tsv -r $ref_PoFF_faa_copy -q $query_nuclear_PoFF_faa_copy -o $prefix.nuclear_genome.SGD_orthology_mapped.gff3
 
 
     if [[ $debug == "no" ]]
@@ -69,11 +88,11 @@ then
     echo "The variable input_mitochondrial_genome_gff has been specified, so expecting input files specified for query_mitochondrial_genome_PoFF_faa and query_mitochondrial_genome_PoFF_gff"
     test_file_existence $query_mitochondrial_genome_PoFF_faa
     test_file_existence $query_mitochondrial_genome_PoFF_gff
-    cp $query_mitochondrial_genome_PoFF_faa query.mitochondrial_genome.PoFF.faa
-    cp $query_mitochondrial_genome_PoFF_gff query.mitochondrial_genome.PoFF.gff
-    proteinortho_mitochondrial_genome_input="query.mitochondrial_genome.PoFF.faa ref.PoFF.faa"
+    cp -- "$query_mitochondrial_genome_PoFF_faa" "$query_mitochondrial_PoFF_faa_copy"
+    cp -- "$query_mitochondrial_genome_PoFF_gff" "$query_mitochondrial_PoFF_gff_copy"
+    proteinortho_mitochondrial_genome_input="$query_mitochondrial_PoFF_faa_copy $ref_PoFF_faa_copy"
     perl $proteinortho_dir/proteinortho -cpus=$threads -p=blastp -binpath=$blast_dir -singles -synteny -project="$prefix.mitochondrial_genome"  $proteinortho_mitochondrial_genome_input  
-    perl $LRSDAY_HOME/scripts/update_gff3_by_proteinortho.pl -i $input_mitochondrial_genome_gff -x $prefix.mitochondrial_genome.proteinortho.tsv -r ref.PoFF.faa -q query.mitochondrial_genome.PoFF.faa -o $prefix.mitochondrial_genome.SGD_orthology_mapped.gff3
+    perl $LRSDAY_HOME/scripts/update_gff3_by_proteinortho.pl -i $input_mitochondrial_genome_gff -x $prefix.mitochondrial_genome.proteinortho.tsv -r $ref_PoFF_faa_copy -q $query_mitochondrial_PoFF_faa_copy -o $prefix.mitochondrial_genome.SGD_orthology_mapped.gff3
 
     if [[ $debug == "no" ]]
     then
@@ -88,10 +107,9 @@ fi
 # clean up intermediate files
 if [[ $debug == "no" ]]
 then
-    rm query.*
-    rm ref.*
-    rm proteinortho_cache_${prefix}.log
+    cleanup_orthology_inputs
 fi
+trap - EXIT
     
 ############################
 # checking bash exit status

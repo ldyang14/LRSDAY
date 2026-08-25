@@ -24,8 +24,35 @@ perl $LRSDAY_HOME/scripts/tidy_fasta.pl -i $prefix.assembly.nuclear_genome.fa -o
 ln -s $prefix.assembly.nuclear_genome.tidy.fa  $prefix.genome.fa
 
 $repeatmasker_dir/RepeatMasker -pa $threads -lib $TE_lib  $prefix.genome.fa  -xsmall  -gff
-$reannotate_dir/REannotate_longname  -g -f $LRSDAY_HOME/data/fuzzy_defragmentation.txt  -k $clustalw_dir/clustalw2 -r 0.48764  -d 10000  -t $prefix.genome.fa.out  $prefix.genome.fa
-mv REannotate_output ${prefix}_REannotate_out
+module_dir=$(pwd -P)
+reannotate_tmp=$(mktemp -d "$module_dir/.lrsday-reannotate.${prefix}.XXXXXX")
+cleanup_reannotate_tmp () {
+    rm -rf -- "$reannotate_tmp"
+}
+trap cleanup_reannotate_tmp EXIT
+
+(
+    cd -- "$reannotate_tmp"
+    "$reannotate_dir/REannotate_longname" -g \
+        -f "$LRSDAY_HOME/data/fuzzy_defragmentation.txt" \
+        -k "$clustalw_dir/clustalw2" \
+        -r 0.48764 \
+        -d 10000 \
+        -t "$module_dir/$prefix.genome.fa.out" \
+        "$module_dir/$prefix.genome.fa"
+)
+
+[[ -d "$reannotate_tmp/REannotate_output" ]] || {
+    echo "REannotate output directory is missing: $reannotate_tmp/REannotate_output" >&2
+    exit 1
+}
+[[ ! -e "${prefix}_REannotate_out" ]] || {
+    echo "REannotate destination already exists: ${prefix}_REannotate_out" >&2
+    exit 1
+}
+mv -- "$reannotate_tmp/REannotate_output" "${prefix}_REannotate_out"
+cleanup_reannotate_tmp
+trap - EXIT
 
 cd ${prefix}_REannotate_out 
 
