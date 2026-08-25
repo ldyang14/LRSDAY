@@ -288,7 +288,8 @@ if "${eviann_command[@]}" \
     -t "$threads" \
     -g "$genome_name" \
     -e "$transcripts_fasta" \
-    -p "$proteins_fasta"
+    -p "$proteins_fasta" \
+    -m 2000
 then
     :
 else
