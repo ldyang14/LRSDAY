@@ -25,14 +25,19 @@ ln -s $prefix.assembly.nuclear_genome.tidy.fa  $prefix.genome.fa
 
 $repeatmasker_dir/RepeatMasker -pa $threads -lib $TE_lib  $prefix.genome.fa  -xsmall  -gff
 module_dir=$(pwd -P)
-reannotate_tmp=$(mktemp -d "$module_dir/.lrsday-reannotate.${prefix}.XXXXXX")
-cleanup_reannotate_tmp () {
-    rm -rf -- "$reannotate_tmp"
+reannotate_out="${prefix}_REannotate_out"
+[[ ! -e "$reannotate_out" ]] || {
+    echo "REannotate destination already exists: $reannotate_out" >&2
+    exit 1
 }
-trap cleanup_reannotate_tmp EXIT
+mkdir -- "$reannotate_out"
+cleanup_reannotate_out () {
+    rm -rf -- "$reannotate_out"
+}
+trap cleanup_reannotate_out EXIT
 
 (
-    cd -- "$reannotate_tmp"
+    cd -- "$reannotate_out"
     "$reannotate_dir/REannotate_longname" -g \
         -f "$LRSDAY_HOME/data/fuzzy_defragmentation.txt" \
         -k "$clustalw_dir/clustalw2" \
@@ -40,21 +45,23 @@ trap cleanup_reannotate_tmp EXIT
         -d 10000 \
         -t "$module_dir/$prefix.genome.fa.out" \
         "$module_dir/$prefix.genome.fa"
-)
 
-[[ -d "$reannotate_tmp/REannotate_output" ]] || {
-    echo "REannotate output directory is missing: $reannotate_tmp/REannotate_output" >&2
-    exit 1
-}
-[[ ! -e "${prefix}_REannotate_out" ]] || {
-    echo "REannotate destination already exists: ${prefix}_REannotate_out" >&2
-    exit 1
-}
-mv -- "$reannotate_tmp/REannotate_output" "${prefix}_REannotate_out"
-cleanup_reannotate_tmp
+    [[ -d REannotate_output ]] || {
+        echo "REannotate output directory is missing: $reannotate_out/REannotate_output" >&2
+        exit 1
+    }
+    shopt -s dotglob nullglob
+    reannotate_files=(REannotate_output/*)
+    ((${#reannotate_files[@]} > 0)) || {
+        echo "REannotate output directory is empty: $reannotate_out/REannotate_output" >&2
+        exit 1
+    }
+    mv -- "${reannotate_files[@]}" .
+    rmdir -- REannotate_output
+)
 trap - EXIT
 
-cd ${prefix}_REannotate_out 
+cd "$reannotate_out"
 
 perl $LRSDAY_HOME/scripts/parse_REannotate_gff.pl -o $prefix.REannotate.raw.gff
 mv $prefix.REannotate.raw.gff $prefix.REannotate.gff
@@ -161,6 +168,7 @@ fi
 # checking bash exit status
 if [[ $? -eq 0 ]]
 then
+    rm -rf -- "${prefix}_REannotate_out"
     echo ""
     echo "LRSDAY message: This bash script has been successfully processed! :)"
     echo ""
