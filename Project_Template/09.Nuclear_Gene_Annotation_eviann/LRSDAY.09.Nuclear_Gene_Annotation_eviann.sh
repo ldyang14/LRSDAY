@@ -75,7 +75,11 @@ validate_file "EviAnn GFF3" "$eviann_gff"
 validate_file "EviAnn protein FASTA" "$eviann_proteins"
 validate_file "EviAnn transcript FASTA" "$eviann_transcripts"
 
-cp -- "$eviann_gff" "$genome_tag.nuclear_genome.gff3"
+perl "$LRSDAY_HOME/scripts/annotate_pseudogenes_in_gff3.pl" \
+    --genome "$tidy_genome" \
+    --gff "$eviann_gff" \
+    --output "$genome_tag.nuclear_genome.gff3" \
+    --report "$genome_tag.nuclear_genome.manual_check.list"
 cp -- "$eviann_proteins" "$genome_tag.nuclear_genome.pep.fa"
 cp -- "$eviann_transcripts" "$genome_tag.nuclear_genome.transcripts.fa"
 

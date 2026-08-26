@@ -23,6 +23,11 @@ assembly, mitochondrial sequence names, transcript evidence, protein evidence,
 and thread count at the top of its script, then run it from that module
 directory. It runs EviAnn Case 2, adds tRNAscan-SE features, and writes the
 standard LRSDAY nuclear-gene GFF3 plus protein, transcript, and PoFF files.
+It also applies LRSDAY's CDS-integrity checks (start codon, stop codon, reading
+frame, and internal stops), writes failed models as `pseudogene` and
+`pseudogenic_transcript` in GFF3 column 3, and records the reasons in
+`*.nuclear_genome.manual_check.list`. Pre-existing EviAnn pseudogene labels in
+column 9 are canonicalized to the same column-3 feature types.
 `install_dependencies.sh` downloads the official EviAnn GitHub release tarball
 and installs its external minimap2 and HISAT2 dependencies. The module obtains
 their paths and the tRNAscan-SE path from the generated `env.sh`. The runner
@@ -32,7 +37,6 @@ with native GFF3 output.
 To use its results in module 14, change the three nuclear annotation paths in
 `14.Gene_Orthology_Identification/LRSDAY.14.Gene_Orthology_Identification.sh`
 from `09.Nuclear_Gene_Annotation` to `09.Nuclear_Gene_Annotation_eviann`.
-
 
 ## Citations
 Jia-Xing Yue & Gianni Liti. (2018) Long-read sequencing data analysis for yeasts. *Nature Protocols*, 13:1213–1231. 
