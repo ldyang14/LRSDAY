@@ -18,23 +18,55 @@ debug="no" # Whether to keep intermediate files for debugging. Use "yes" if pref
 TE_lib="$LRSDAY_HOME/data/TE_lib.v20221221.tidy.fa"
 TE_lib_LTRonly="$LRSDAY_HOME/data/TE_lib.v20221221.LTRonly.tidy.fa"
 
+[[ "$prefix" =~ ^[A-Za-z0-9_]+$ ]] || {
+    echo "Invalid prefix: $prefix" >&2
+    exit 2
+}
+module_dir=$(pwd -P)
+module11_lock="$module_dir/.${prefix}.LRSDAY.11.lock"
+if ! mkdir -- "$module11_lock"
+then
+    echo "Another same-prefix Module 11 run may be active, or a stale lock exists: $module11_lock" >&2
+    exit 1
+fi
+cleanup_module11_lock () {
+    if [[ -d "$module11_lock" && ! -L "$module11_lock" ]]
+    then
+        rmdir -- "$module11_lock"
+    fi
+}
+trap cleanup_module11_lock EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 131' QUIT
+trap 'exit 143' TERM
+
 echo $chrMT_tag | sed -e "s/;/\n/g" > $prefix.assembly.chrMT.list
 perl $LRSDAY_HOME/scripts/select_fasta_by_list.pl -i $genome_assembly -l $prefix.assembly.chrMT.list -m reverse -o $prefix.assembly.nuclear_genome.fa
 perl $LRSDAY_HOME/scripts/tidy_fasta.pl -i $prefix.assembly.nuclear_genome.fa -o $prefix.assembly.nuclear_genome.tidy.fa
-ln -s $prefix.assembly.nuclear_genome.tidy.fa  $prefix.genome.fa
+rm -f -- "$prefix.genome.fa"
+ln -s -- "$prefix.assembly.nuclear_genome.tidy.fa" "$prefix.genome.fa"
 
 $repeatmasker_dir/RepeatMasker -pa $threads -lib $TE_lib  $prefix.genome.fa  -xsmall  -gff
-module_dir=$(pwd -P)
 reannotate_out="${prefix}_REannotate_out"
-[[ ! -e "$reannotate_out" ]] || {
-    echo "REannotate destination already exists: $reannotate_out" >&2
-    exit 1
-}
-mkdir -- "$reannotate_out"
-cleanup_reannotate_out () {
-    rm -rf -- "$reannotate_out"
-}
-trap cleanup_reannotate_out EXIT
+if [[ -e "$reannotate_out" || -L "$reannotate_out" ]]
+then
+    [[ -d "$reannotate_out" && ! -L "$reannotate_out" ]] || {
+        echo "REannotate destination is not a directory: $reannotate_out" >&2
+        exit 1
+    }
+    echo "Cleaning existing REannotate directory contents: $reannotate_out"
+    (
+        shopt -s dotglob nullglob
+        reannotate_contents=("$reannotate_out"/*)
+        if ((${#reannotate_contents[@]} > 0))
+        then
+            rm -rf -- "${reannotate_contents[@]}"
+        fi
+    )
+else
+    mkdir -- "$reannotate_out"
+fi
 
 (
     cd -- "$reannotate_out"
@@ -59,7 +91,6 @@ trap cleanup_reannotate_out EXIT
     mv -- "${reannotate_files[@]}" .
     rmdir -- REannotate_output
 )
-trap - EXIT
 
 cd "$reannotate_out"
 
@@ -168,7 +199,9 @@ fi
 # checking bash exit status
 if [[ $? -eq 0 ]]
 then
-    rm -rf -- "${prefix}_REannotate_out"
+    rm -rf -- "$module_dir/$reannotate_out"
+    cleanup_module11_lock
+    trap - EXIT HUP INT QUIT TERM
     echo ""
     echo "LRSDAY message: This bash script has been successfully processed! :)"
     echo ""
