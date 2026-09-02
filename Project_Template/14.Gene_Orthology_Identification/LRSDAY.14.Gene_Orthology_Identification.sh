@@ -90,6 +90,7 @@ run_proteinortho () {
         -cpus="$threads" \
         -p="$proteinortho_search" \
         -binpath="$proteinortho_binpath" \
+        -force \
         -singles \
         -synteny \
         "${proteinortho_graph_option[@]}" \
