@@ -7,9 +7,9 @@ PATH=$gnuplot_dir:$PATH
 
 #######################################
 # set project-specific variables
-prefix="CPG_1a" # The file name prefix (only allowing strings of alphabetical letters, numbers, and underscores) for the processing sample. Default = "CPG_1a" for the testing example.          
+prefix="$1" # Required sample prefix.
 
-genome="./../06.Mitochondrial_Genome_Assembly_Improvement/$prefix.assembly.mt_improved.fa" # The file path of the input genome assembly.
+genome="$prefix.assembly.rescaffolded.fa" # Input genome in the current directory.
 dotplot="yes" # Whether to plot genome-wide dotplot based on the comparison with the reference genome below. Use "yes" if prefer to plot, otherwise use "no". Default = "yes".
 ref_genome_raw="./../00.Reference_Genome/S288C.ASM205763v1.fa" # The path of the raw reference genome, only needed when dotplot="yes" or vcf="yes".
 threads=8 # The number of threads to use. Default = 8.
