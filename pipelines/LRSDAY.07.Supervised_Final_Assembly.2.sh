@@ -69,8 +69,16 @@ fi
 # generate genome-wide dotplot
 if [[ $dotplot == "yes" ]]
 then
-    $mummer4_dir/mummerplot --large --postscript $prefix.assembly.final.delta_filter -p $prefix.assembly.final.filter
-    perl $LRSDAY_HOME/scripts/fine_tune_gnuplot.pl -i $prefix.assembly.final.filter.gp -o $prefix.assembly.final.filter_adjust.gp -r ref_genome.fa -q $prefix.assembly.final.fa
+    # "none" retains the legacy plot; custom FASTA must match this reference exactly.
+    ref_centromeres="${REF_CENTROMERES_FASTA:-$LRSDAY_HOME/data/S288C.centromere.fa}"
+    plot_options=(--large --postscript)
+    if [[ "$ref_centromeres" != "none" ]]; then
+        plot_options+=(-R "$ref_genome_raw" -Q "$prefix.assembly.final.fa")
+    fi
+    "$mummer4_dir/mummerplot" "${plot_options[@]}" $prefix.assembly.final.delta_filter -p $prefix.assembly.final.filter
+    perl $LRSDAY_HOME/scripts/fine_tune_gnuplot.pl -i $prefix.assembly.final.filter.gp -o $prefix.assembly.final.filter_adjust.gp -r ref_genome.fa -q $prefix.assembly.final.fa \
+        --centromeres "$ref_centromeres" \
+        --centromere-table "$prefix.assembly.final.reference_centromeres.tsv"
     $gnuplot_dir/gnuplot < $prefix.assembly.final.filter_adjust.gp
 fi
 

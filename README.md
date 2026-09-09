@@ -38,6 +38,54 @@ To use its results in module 14, change the three nuclear annotation paths in
 `14.Gene_Orthology_Identification/LRSDAY.14.Gene_Orthology_Identification.sh`
 from `09.Nuclear_Gene_Annotation` to `09.Nuclear_Gene_Annotation_eviann`.
 
+## Module 07 reference centromeres
+
+The 07.0 rescaffolding and 07.2 final-assembly dotplots now mark reference
+centromeres with labelled red vertical guides. By default, the plot helper
+finds each sequence in `data/S288C.centromere.fa` exactly once in the actual
+reference FASTA (either strand). These mark reference positions, not query
+centromere annotations. All 16 sequences match the bundled S288C ASM205763v1
+reference uniquely.
+
+Run the modules as usual. To disable the overlay, set
+`REF_CENTROMERES_FASTA=none` before the module command. For a different reference,
+set `REF_CENTROMERES_FASTA=/absolute/path/to/reference_centromeres.fa`; sequences
+must be nonempty A/C/G/T and match uniquely, and FASTA IDs become plot labels.
+Missing/ambiguous matches fail explicitly. No approximate annotation is inferred.
+Use an absolute custom path because 07.0 changes its working directory.
+
+The overlay uses the generated MUMmer chromosome offsets and orientations, not
+assumed FASTA cumulative lengths. Enabled plots pass explicit `-R`/`-Q` FASTAs
+so chromosome axes remain separate across MUMmer versions. Alignment parameters
+and assembly sequences are unchanged. `none` retains the old plotting command.
+The coordinate audit is `PREFIX.assembly.final.reference_centromeres.tsv` for
+07.2, or `PREFIX.assembly.rescaffolded.reference_centromeres.tsv` inside the
+07.0 work directory. Coordinates are 1-based inclusive; `plot_x` is the midpoint
+in plot coordinates. This table remains after normal intermediate cleanup.
+
+For existing retained plot inputs, regenerate only the PDF and audit table:
+
+```bash
+perl "$LRSDAY_HOME/scripts/fine_tune_gnuplot.pl" \
+    -i PREFIX.assembly.final.filter.gp \
+    -o PREFIX.assembly.final.filter_adjust.gp \
+    -r /absolute/path/to/reference.fa -q PREFIX.assembly.final.fa \
+    --centromeres "$LRSDAY_HOME/data/S288C.centromere.fa" \
+    --centromere-table PREFIX.assembly.final.reference_centromeres.tsv
+"$gnuplot_dir/gnuplot" < PREFIX.assembly.final.filter_adjust.gp
+```
+
+Run from the directory containing the `.fplot`/`.rplot` files referenced by the
+`.gp`. The original `.gp` must contain a resolved reference axis; otherwise
+regenerate it with `mummerplot --large --postscript -R reference.fa -Q query.fa
+PREFIX.assembly.final.delta_filter -p PREFIX.assembly.final.filter`. If module
+07.2 already cleaned the alignment/plot files (`debug="no"`), the PDF alone
+cannot be replotted this way. Keep intermediates when later replotting is needed.
+
+Existing project copies need the updated 07.0/07.2 scripts and shared
+`scripts/fine_tune_gnuplot.pl`. The pipeline, Project_Template, and local
+proj_template_arg copies are synchronized without changing their other settings.
+
 ## Citations
 Jia-Xing Yue & Gianni Liti. (2018) Long-read sequencing data analysis for yeasts. *Nature Protocols*, 13:1213–1231. 
 

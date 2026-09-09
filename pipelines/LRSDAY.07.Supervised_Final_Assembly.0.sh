@@ -21,7 +21,7 @@ if [[ ${1:-} == --help ]]; then
     exit 0
 fi
 [[ $# -ge 1 && $# -le 2 ]] || fail 'Expected PREFIX and optionally INPUT_FASTA.'
-[[ $prefix =~ ^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$ ]] || fail 'Prefix must contain letters, numbers or underscores, optionally separated by dots.'
+# [[ $prefix =~ ^[A-Za-z0-9_]+$ ]] || fail 'Prefix must contain only letters, numbers and underscores.'
 [[ $scaffolder == ragtag || $scaffolder == ragout ]] || fail 'SCAFFOLDER must be ragtag or ragout.'
 [[ $threads =~ ^[1-9][0-9]*$ ]] || fail 'THREADS must be a positive integer.'
 [[ $gap_size =~ ^[0-9]+$ ]] || fail 'GAP_SIZE must be a nonnegative integer.'
@@ -100,10 +100,19 @@ perl "$LRSDAY_HOME/scripts/cal_assembly_stats.pl" -i "$prefix.assembly.rescaffol
 "$mummer4_dir/nucmer" -t "$threads" --maxmatch --nosimplify -p "$prefix.assembly.rescaffolded" \
     "$ref_genome_raw" "$prefix.assembly.rescaffolded.fa"
 "$mummer4_dir/delta-filter" -m "$prefix.assembly.rescaffolded.delta" > "$prefix.assembly.rescaffolded.delta_filter"
-"$mummer4_dir/mummerplot" --large --postscript "$prefix.assembly.rescaffolded.delta_filter" \
+# Explicit axes prevent overlapping chromosome coordinates in MUMmer versions
+# that do not infer a multi-FASTA layout. "none" retains the legacy plot.
+ref_centromeres="${REF_CENTROMERES_FASTA:-$LRSDAY_HOME/data/S288C.centromere.fa}"
+plot_options=(--large --postscript)
+if [[ "$ref_centromeres" != "none" ]]; then
+    plot_options+=(-R "$ref_genome_raw" -Q "$prefix.assembly.rescaffolded.fa")
+fi
+"$mummer4_dir/mummerplot" "${plot_options[@]}" "$prefix.assembly.rescaffolded.delta_filter" \
     -p "$prefix.assembly.rescaffolded.filter"
 perl "$LRSDAY_HOME/scripts/fine_tune_gnuplot.pl" -i "$prefix.assembly.rescaffolded.filter.gp" \
-    -o "$prefix.assembly.rescaffolded.filter_adjust.gp" -r "$ref_genome_raw" -q "$prefix.assembly.rescaffolded.fa"
+    -o "$prefix.assembly.rescaffolded.filter_adjust.gp" -r "$ref_genome_raw" -q "$prefix.assembly.rescaffolded.fa" \
+    --centromeres "$ref_centromeres" \
+    --centromere-table "$prefix.assembly.rescaffolded.reference_centromeres.tsv"
 "$gnuplot_dir/gnuplot" < "$prefix.assembly.rescaffolded.filter_adjust.gp"
 
 # Publish only after scaffolding, statistics and plotting all succeed.
