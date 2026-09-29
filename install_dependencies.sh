@@ -157,6 +157,8 @@ NANOPLOT_VERSION="1.40.0" # released on 2022.04.08
 # for genome assembly
 MINIMAP2_VERSION="2.22" # released on 2021.08.07
 MINIMAP2_DOWNLOAD_URL="https://github.com/lh3/minimap2/releases/download/v${MINIMAP2_VERSION}/minimap2-${MINIMAP2_VERSION}_x64-linux.tar.bz2"
+CRAQ_COMMIT="63509381fe85c4bd5832f1c67d0279c823ce9592" # https://github.com/JiaoLaboratory/CRAQ
+CRAQ_DOWNLOAD_URL=${CRAQ_DOWNLOAD_URL:-"https://github.com/JiaoLaboratory/CRAQ/archive/${CRAQ_COMMIT}.tar.gz"}
 
 HISAT2_VERSION="2.2.1" # released on 2020.07.24
 HISAT2_DOWNLOAD_URL="https://github.com/DaehwanKimLab/hisat2/archive/refs/tags/v${HISAT2_VERSION}.tar.gz"
@@ -685,6 +687,46 @@ if [ -z $(check_installed $samtools_dir) ]; then
     note_installed $samtools_dir
 fi
 PATH="$samtools_dir:$htslib_dir:$tabix_dir:${PATH}"
+
+# --------------- CRAQ ------------------
+echo ""
+echo "[$(timestamp)] Installing CRAQ ..."
+craq_dir="$build_dir/craq_conda_env/bin"
+craq_source_dir="$build_dir/craq_conda_env/CRAQ"
+if [ -z "$(check_installed "$craq_dir")" ] || [ ! -x "$craq_dir/craq" ] || \
+    [ ! -f "$craq_source_dir/bin/craq" ] || \
+    [ "$(cat "$craq_source_dir/.source_commit" 2>/dev/null)" != "$CRAQ_COMMIT" ]; then
+    if [[ $CRAQ_DOWNLOAD_URL == file://* ]] && ! tar -tzf "${CRAQ_DOWNLOAD_URL#file://}" >/dev/null; then
+        echo "CRAQ source archive is missing or invalid: ${CRAQ_DOWNLOAD_URL#file://}" >&2
+        exit 1
+    fi
+    cd "$build_dir"
+    clean "$build_dir/craq_conda_env"
+    "$miniconda3_dir/conda" create -y --override-channels -c conda-forge -c bioconda \
+        -p "$build_dir/craq_conda_env" bc 'minimap2>=2.17' 'perl>=5' \
+        'python>=3.7' python_circos 'samtools>=1.3.1'
+    craq_archive="$build_dir/craq_conda_env/CRAQ-${CRAQ_COMMIT}.tar.gz"
+    download "$CRAQ_DOWNLOAD_URL" "$craq_archive"
+    mkdir "$craq_source_dir"
+    tar -xzf "$craq_archive" -C "$craq_source_dir" --strip-components=1
+    if [ ! -f "$craq_source_dir/bin/craq" ]; then
+        echo "CRAQ archive is incomplete: $craq_archive" >&2
+        exit 1
+    fi
+    rm "$craq_archive"
+    printf '%s\n' "$CRAQ_COMMIT" > "$craq_source_dir/.source_commit"
+    cat > "$craq_dir/craq" <<EOF
+#!/usr/bin/env bash
+exec "$craq_dir/perl" "$craq_source_dir/bin/craq" "\$@"
+EOF
+    chmod +x "$craq_dir/craq"
+    if [ ! -x "$craq_dir/craq" ]; then
+        echo "CRAQ executable not found: $craq_dir/craq" >&2
+        exit 1
+    fi
+    note_installed "$craq_dir"
+fi
+PATH="$craq_dir:${PATH}"
 
 # ------------- Canu -------------------
 echo ""
@@ -1922,6 +1964,7 @@ echo "export miniconda3_dir=${miniconda3_dir}" >> env.sh
 echo "export porechop_dir=${porechop_dir}" >> env.sh
 echo "export filtlong_dir=${filtlong_dir}" >> env.sh
 echo "export minimap2_dir=${minimap2_dir}" >> env.sh
+echo "export craq_dir=${craq_dir}" >> env.sh
 echo "export hisat2_dir=${hisat2_dir}" >> env.sh
 echo "export canu_dir=${canu_dir}" >> env.sh
 # echo "export whatshap_dir=${whatshap_dir}" >> env.sh
@@ -1959,6 +2002,7 @@ echo "export circlator_dir=${circlator_dir}" >> env.sh
 echo "export trimmomatic_dir=${trimmomatic_dir}" >> env.sh
 echo "export bwa_dir=${bwa_dir}" >> env.sh
 echo "export samtools_dir=${samtools_dir}" >> env.sh
+echo 'export PATH="${craq_dir}:${PATH}"' >> env.sh
 echo "export picard_dir=${picard_dir}" >> env.sh
 #echo "export hapog_dir=${hapog_dir}" >> env.sh
 echo "export pilon_dir=${pilon_dir}" >> env.sh

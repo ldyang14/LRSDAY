@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Optional step before 07.1. Run from the project's 07.Supervised_Final_Assembly.
+# Rescaffold and publish final outputs from the project's 07.Supervised_Final_Assembly.
 # Usage: bash LRSDAY.07.Supervised_Final_Assembly.0.sh PREFIX [INPUT_FASTA]
 prefix="${1:-}"
 genome="$prefix.Final.fasta.raw.fa"
@@ -17,7 +17,8 @@ if [[ ${1:-} == --help ]]; then
     printf '%s\n' 'Usage: bash LRSDAY.07.Supervised_Final_Assembly.0.sh PREFIX [INPUT_FASTA]' \
         'Default input: PREFIX.Final.fasta.raw.fa in the current directory.' \
         'Overrides: REF_GENOME_RAW, REF_GENOME_MASKED, SCAFFOLDER=ragtag|ragout, GAP_SIZE, THREADS.' \
-        'Output: PREFIX.assembly.rescaffolded.fa; reports in a fresh PREFIX.rescaffold.* directory.'
+        'Output: PREFIX.assembly.final.fa, .filter.pdf, .stats.txt, and .dotplots_summary_table.tsv.' \
+        'Intermediates remain in a fresh PREFIX.rescaffold.* directory.'
     exit 0
 fi
 [[ $# -ge 1 && $# -le 2 ]] || fail 'Expected PREFIX and optionally INPUT_FASTA.'
@@ -71,8 +72,7 @@ else
 fi
 [[ -s $prefix.assembly.rescaffolded.fa ]] || fail 'Scaffolder produced an empty FASTA.'
 
-# Order whole FASTA records by yeast chromosome number, preserving their contents.
-# chrMT follows chrXVI; other contigs retain their input order at the end.
+# Keep chrI through chrXVI and chrMT, in that order, with sequences wrapped at 60 bases.
 awk '
     BEGIN {
         split("I II III IV V VI VII VIII IX X XI XII XIII XIV XV XVI", roman, " ")
@@ -81,15 +81,21 @@ awk '
     }
     /^>/ {
         n++
+        header[n] = $0
         name = substr($0, 2)
         sub(/[[:space:]].*$/, "", name)
         order[n] = (name in rank) ? rank[name] : 18
+        next
     }
-    { record[n] = record[n] $0 ORS }
+    { sequence[n] = sequence[n] $0 }
     END {
-        for (r = 1; r <= 18; r++)
+        for (r = 1; r <= 17; r++)
             for (i = 1; i <= n; i++)
-                if (order[i] == r) printf "%s", record[i]
+                if (order[i] == r) {
+                    print header[i]
+                    for (j = 1; j <= length(sequence[i]); j += 60)
+                        print substr(sequence[i], j, 60)
+                }
     }
 ' "$prefix.assembly.rescaffolded.fa" > "$prefix.assembly.rescaffolded.ordered.fa"
 mv "$prefix.assembly.rescaffolded.ordered.fa" "$prefix.assembly.rescaffolded.fa"
@@ -113,12 +119,39 @@ perl "$LRSDAY_HOME/scripts/fine_tune_gnuplot.pl" -i "$prefix.assembly.rescaffold
     -o "$prefix.assembly.rescaffolded.filter_adjust.gp" -r "$ref_genome_raw" -q "$prefix.assembly.rescaffolded.fa" \
     --centromeres "$ref_centromeres" \
     --centromere-table "$prefix.assembly.rescaffolded.reference_centromeres.tsv"
-"$gnuplot_dir/gnuplot" < "$prefix.assembly.rescaffolded.filter_adjust.gp"
+awk -v ps_file="$prefix.assembly.rescaffolded.filter.ps" '
+    /^[[:space:]]*set[[:space:]]+output[[:space:]]/ {
+        print "set output \"" ps_file "\""
+        found = 1
+        next
+    }
+    { print }
+    END { if (!found) exit 1 }
+' "$prefix.assembly.rescaffolded.filter_adjust.gp" > "$prefix.assembly.rescaffolded.filter_postscript.gp" \
+    || fail 'Plot script has no output command.'
+command -v ps2pdf >/dev/null 2>&1 || fail 'ps2pdf is required to create the dotplot PDF.'
+"$gnuplot_dir/gnuplot" < "$prefix.assembly.rescaffolded.filter_postscript.gp"
+[[ -s $prefix.assembly.rescaffolded.filter.ps ]] || fail 'Gnuplot did not create the dotplot PostScript.'
+ps2pdf "$prefix.assembly.rescaffolded.filter.ps" "$prefix.assembly.rescaffolded.filter.pdf"
+python3 "$LRSDAY_HOME/scripts/summarize_dotplot_delta.py" \
+    --delta "$prefix.assembly.rescaffolded.delta_filter" --sample "$prefix" \
+    --calls "$prefix.assembly.rescaffolded.dotplots_summary_table.tsv"
 
 # Publish only after scaffolding, statistics and plotting all succeed.
-# Keep the work-directory FASTA as a record of this particular run.
-cp "$prefix.assembly.rescaffolded.fa" published.fa
-mv -f published.fa "$module_dir/$prefix.assembly.rescaffolded.fa"
-printf '%s\n' "Output: $module_dir/$prefix.assembly.rescaffolded.fa" \
-    "Statistics and dotplot: $work_dir" \
-    'Run 07.1 with the same prefix, review its modification list, then run 07.2.'
+for output_file in "$prefix.assembly.rescaffolded.fa" \
+    "$prefix.assembly.rescaffolded.filter.pdf" "$prefix.assembly.rescaffolded.stats.txt" \
+    "$prefix.assembly.rescaffolded.dotplots_summary_table.tsv"; do
+    [[ -s $output_file ]] || fail "Missing or empty output: $output_file"
+done
+mv -f "$prefix.assembly.rescaffolded.fa" "$module_dir/$prefix.assembly.final.fa"
+mv -f "$prefix.assembly.rescaffolded.filter.pdf" "$module_dir/$prefix.assembly.final.filter.pdf"
+mv -f "$prefix.assembly.rescaffolded.stats.txt" "$module_dir/$prefix.assembly.final.stats.txt"
+mv -f "$prefix.assembly.rescaffolded.dotplots_summary_table.tsv" "$module_dir/$prefix.assembly.final.dotplots_summary_table.tsv"
+# Remove evidence TSVs left by older successful runs of this prefix.
+rm -f "$module_dir/$prefix.assembly.final.dotplot_summary.tsv" \
+    "$module_dir/$prefix.assembly.final.dotplot_alignments.tsv"
+printf '%s\n' "Outputs: $module_dir/$prefix.assembly.final.fa" \
+    "         $module_dir/$prefix.assembly.final.filter.pdf" \
+    "         $module_dir/$prefix.assembly.final.stats.txt" \
+    "         $module_dir/$prefix.assembly.final.dotplots_summary_table.tsv" \
+    "Intermediates: $work_dir"

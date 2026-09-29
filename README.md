@@ -82,9 +82,29 @@ PREFIX.assembly.final.delta_filter -p PREFIX.assembly.final.filter`. If module
 07.2 already cleaned the alignment/plot files (`debug="no"`), the PDF alone
 cannot be replotted this way. Keep intermediates when later replotting is needed.
 
+Module 07.0 also exports `PREFIX.assembly.final.dotplots_summary_table.tsv`
+beside its final FASTA and PDF. It comes from the
+`PREFIX.assembly.rescaffolded.delta_filter` file passed to `mummerplot`; that
+source remains in the 07.0 work directory. The table has one row per sample
+with the same `sample_id, Y, TRA, INS, DUP, complex, uncertain` columns as the
+manual dotplot review table. Its entries are **automatic candidates**: a group
+needs at least 10 kb covered on both axes, a 5 kb individual alignment, and
+12% coverage of one local sequence band. Multiple large off-diagonal pairs
+become `complex`;
+single pairs use source-interval retention to distinguish relocation from
+possible insertion/duplication. `Y` means no candidate reached these thresholds
+and no reference ID seen in the filtered delta was absent on the assembly side.
+Always review the PDF and alignment coordinates; these calls do not validate
+junctions or distinguish biological variation from assembly errors.
+Successful reruns remove older published `dotplot_alignments.tsv` and
+`dotplot_summary.tsv` files for the same prefix.
+
 Existing project copies need the updated 07.0/07.2 scripts and shared
-`scripts/fine_tune_gnuplot.pl`. The pipeline, Project_Template, and local
-proj_template_arg copies are synchronized without changing their other settings.
+`scripts/fine_tune_gnuplot.pl` and `scripts/summarize_dotplot_delta.py`. The
+pipeline, Project_Template, and local proj_template_arg copies are synchronized
+without changing their other settings.
+Update 07.0 and `summarize_dotplot_delta.py` together in deployed copies;
+older helper versions still require the removed auxiliary TSV arguments.
 
 ## Citations
 Jia-Xing Yue & Gianni Liti. (2018) Long-read sequencing data analysis for yeasts. *Nature Protocols*, 13:1213–1231. 
