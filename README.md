@@ -34,6 +34,49 @@ their paths and the tRNAscan-SE path from the generated `env.sh`. The runner
 supports both LRSDAY's legacy tRNAscan-SE output and newer tRNAscan-SE versions
 with native GFF3 output.
 
+Each invocation performs **one annotation pass**. When neither
+`<prefix>.nuclear_genome.PoFF.ffn` nor `<prefix>.nuclear_genome.pep.fa` exists in
+the module directory, it uses the configured transcript and protein evidence.
+When both exist, their contents take precedence over configured evidence:
+
+1. Save both previous FASTAs in a new `<prefix>.eviann_evidence.XXXXXX` directory.
+2. Use the saved `.PoFF.ffn` as transcript evidence.
+3. Combine the saved `.pep.fa` with the uncompressed
+   `$LRSDAY_HOME/data/Proteome_DB_for_annotation.CDhit_I95.fa`. Prefix their
+   protein IDs with `<prefix>_previous_` and `DB_`, respectively, without
+   changing the input sequences or descriptions.
+4. Run `cd-hit -c 0.95 -n 5 -aS 0.90 -aL 0.90 -d 0`, using the module's
+   thread count, and use `proteins.CDhit_I95.fa` as protein evidence.
+
+CD-HIT therefore clusters the combined proteins at 95% identity with at least
+90% alignment coverage of both sequences. Its representatives may come from
+either input. The protein input is the raw `.pep.fa`, not the pseudogene-filtered
+`.PoFF.faa`; no additional biological filtering is applied. Transcript and
+protein evidence are prepared independently.
+
+Install `cd-hit` on `PATH`, or set `CDHIT_BIN=/absolute/path/to/cd-hit`.
+`CDHIT_MEMORY_MB` defaults to `16000` (MB); `0` requests unlimited memory.
+These settings are needed only when previous outputs are reused; the LRSDAY
+installer does not currently install CD-HIT. If one previous FASTA is missing,
+empty, malformed, or has duplicate IDs, the module stops before annotation.
+CD-HIT failure or empty output also stops the module without replacing the
+previous annotation outputs.
+
+The evidence directory retains both input snapshots, the combined protein FASTA,
+the clustered FASTA and `.clstr` assignments, and `cd-hit.log`, including when
+`debug=no`. Standard module-09 output names are unchanged and receive the new
+annotation. A per-prefix `.LRSDAY.09.lock` directory excludes concurrent runs
+of the same prefix; after an untrappable termination such as `SIGKILL`, remove
+the stale lock only after confirming that no such run remains active.
+
+For two rounds, run this module once with the initial evidence, then invoke it
+again to reuse the generated FASTAs. Further invocations reuse the latest pair.
+When using the yeast1k Make runner, preview target `09` with `make -n` and set
+`RESUME=no` to force each pass; the default `RESUME=yes` skips a completed
+module without examining evidence changes. After the desired final pass, use
+`all RESUME=yes` to update downstream modules. Existing project copies need the
+updated module script; changing `Project_Template` does not update them.
+
 To use its results in module 14, change the three nuclear annotation paths in
 `14.Gene_Orthology_Identification/LRSDAY.14.Gene_Orthology_Identification.sh`
 from `09.Nuclear_Gene_Annotation` to `09.Nuclear_Gene_Annotation_eviann`.

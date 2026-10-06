@@ -32,19 +32,90 @@ validate_file() {
     [[ -s $file ]] || die "$label is missing or empty: $file"
 }
 
+validate_fasta() {
+    local label=$1 file=$2
+    validate_file "$label" "$file"
+    awk '
+        /^>/ {
+            if (header && !sequence) bad = 1
+            id = substr($1, 2)
+            if (!length(id) || seen[id]++) bad = 1
+            header = 1
+            sequence = 0
+            next
+        }
+        NF {
+            if (!header) bad = 1
+            sequence = 1
+        }
+        END { exit(bad || !header || !sequence) }
+    ' "$file" || die "$label has invalid FASTA records or duplicate IDs: $file"
+}
+
 [[ $prefix =~ ^[[:alnum:]_]+$ ]] || die "invalid prefix: $prefix"
 [[ $threads =~ ^[1-9][0-9]*$ ]] || die "threads must be a positive integer: $threads"
 [[ $debug == yes || $debug == no ]] || die "debug must be 'yes' or 'no': $debug"
 validate_file "genome assembly" "$genome_assembly"
-validate_file "transcript evidence" "$transcript_evidence"
-validate_file "protein evidence" "$protein_evidence"
 [[ -x $eviann_runner ]] || die "EviAnn runner is not executable: $eviann_runner"
+
+# Hold the lock while selecting previous evidence and replacing this prefix's outputs.
+module09_lock="$(pwd -P)/.${prefix}.LRSDAY.09.lock"
+mkdir -- "$module09_lock" ||
+    die "another same-prefix module 09 run may be active, or a stale lock exists: $module09_lock"
+trap 'rmdir -- "$module09_lock"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 131' QUIT
+trap 'exit 143' TERM
 
 genome_tag=$prefix
 chrmt_list="$genome_tag.assembly.chrMT.list"
 nuclear_genome="$genome_tag.assembly.nuclear_genome.fa"
 tidy_genome="$genome_tag.assembly.nuclear_genome.tidy.fa"
 runner_output="$genome_tag.eviann_case2_output"
+
+previous_transcripts="$genome_tag.nuclear_genome.PoFF.ffn"
+previous_proteins="$genome_tag.nuclear_genome.pep.fa"
+if [[ -e $previous_transcripts || -L $previous_transcripts ||
+      -e $previous_proteins || -L $previous_proteins ]]; then
+    validate_fasta "previous transcript evidence" "$previous_transcripts"
+    validate_fasta "previous protein evidence" "$previous_proteins"
+    protein_database="$LRSDAY_HOME/data/Proteome_DB_for_annotation.CDhit_I95.fa"
+    validate_fasta "bundled protein database" "$protein_database"
+    cdhit_bin=${CDHIT_BIN:-cd-hit}
+    cdhit_bin=$(command -v -- "$cdhit_bin") ||
+        die "CD-HIT is unavailable; install cd-hit on PATH or set CDHIT_BIN"
+    [[ -x $cdhit_bin ]] || die "CD-HIT is not executable: $cdhit_bin"
+    cdhit_memory_mb=${CDHIT_MEMORY_MB:-16000}
+    [[ $cdhit_memory_mb =~ ^[0-9]+$ ]] || die "CDHIT_MEMORY_MB must be a nonnegative integer"
+
+    # Keep each run's evidence outside the runner's cleanup directory, even on failure.
+    evidence_dir=$(mktemp -d "$(pwd -P)/$genome_tag.eviann_evidence.XXXXXX")
+    echo "Preparing annotation evidence from previous outputs in: $evidence_dir"
+    cp -- "$previous_transcripts" "$previous_proteins" "$evidence_dir/"
+    transcript_evidence="$evidence_dir/$previous_transcripts"
+    protein_evidence="$evidence_dir/proteins.CDhit_I95.fa"
+    awk -v tag="${prefix}_previous_" '/^>/ { sub(/^>/, ">" tag) } { print }' \
+        "$evidence_dir/$previous_proteins" > "$evidence_dir/proteins.combined.fa"
+    awk '/^>/ { sub(/^>/, ">DB_") } { print }' \
+        "$protein_database" >> "$evidence_dir/proteins.combined.fa"
+
+    "$cdhit_bin" \
+        -i "$evidence_dir/proteins.combined.fa" \
+        -o "$protein_evidence" \
+        -c 0.95 -n 5 -aS 0.90 -aL 0.90 \
+        -d 0 -T "$threads" -M "$cdhit_memory_mb" \
+        > "$evidence_dir/cd-hit.log" 2>&1 ||
+        die "CD-HIT failed; evidence and log retained in: $evidence_dir"
+    validate_fasta "clustered protein evidence" "$protein_evidence"
+    validate_file "CD-HIT cluster assignments" "$protein_evidence.clstr"
+else
+    echo "No previous annotation evidence found; using configured evidence."
+fi
+validate_file "transcript evidence" "$transcript_evidence"
+validate_file "protein evidence" "$protein_evidence"
+echo "Transcript evidence: $transcript_evidence"
+echo "Protein evidence: $protein_evidence"
 
 printf '%s\n' "$chrMT_tag" | tr ';' '\n' > "$chrmt_list"
 perl "$LRSDAY_HOME/scripts/select_fasta_by_list.pl" \
