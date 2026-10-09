@@ -1,3 +1,5 @@
 .DS_Store
 /proj_template_arg
 tests
+tasks
+checks
