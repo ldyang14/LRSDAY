@@ -20,9 +20,10 @@ Long-read sequencing technologies have become increasingly popular in genome pro
 [`Project_Template/aa.annotation`](Project_Template/aa.annotation/README.md)
 combines annotation stages 08–15 in one module using EviAnn for nuclear genes.
 It annotates centromeres, nuclear genes/tRNAs, mitochondria, TEs, X and Y′
-elements, maps SGD orthology, and retains `PREFIX.annotation.gff3` plus a run
-log. Successful runs remove their intermediate work; failures preserve the
-previous final GFF3 and retain diagnostic work.
+elements, maps SGD orthology, and retains module-15 tidy genome/GFF3/CDS/protein
+files, translation reports and the chrMT list, plus `PREFIX.annotation.gff3`
+and a run log. Successful runs remove intermediate work; annotation/export
+failures preserve previous final files and retain diagnostic work.
 
 Set `EVIANN_ROUNDS=1`, `2`, or `3` with the module's Makefile (default `1`), or
 pass the round count as the fifth Bash argument. Round 1 uses configured evidence;

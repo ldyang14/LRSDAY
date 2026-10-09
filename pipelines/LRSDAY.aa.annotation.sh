@@ -8,8 +8,9 @@ Usage: bash LRSDAY.aa.annotation.sh PREFIX GENOME_ASSEMBLY [CHRMT_TAG [THREADS [
 
 Run centromere, EviAnn + tRNA, mitochondrial, TE, X, Y-prime, orthology,
 and whole-assembly annotation integration in this module's output directory.
-Keep PREFIX.annotation.gff3 and PREFIX.annotation.log; remove intermediates
-after success. Failed work is retained and previous final output is preserved.
+Keep the module-15 tidy genome/GFF3/CDS/protein files, translation reports,
+and chrMT list, plus PREFIX.annotation.gff3 and PREFIX.annotation.log. Remove
+intermediates after success; retain failed work and previous final outputs.
 Round 1 uses configured evidence; later rounds use the preceding round's PoFF
 transcripts and full proteins merged with the bundled database via CD-HIT.
 Only the last round is integrated.
@@ -421,12 +422,55 @@ run_annotation() {
         "$work_dir/y/$prefix.nuclear_genome.Y_prime_element.gff3"
         "$work_dir/orthology/$prefix.nuclear_genome.SGD_orthology_mapped.gff3"
     )
+    mkdir -- "$work_dir/final"
+    cd -- "$work_dir/final"
+    cp -- "$work_dir/nuclear/$prefix.assembly.chrMT.list" "$work_dir/final/$prefix.assembly.chrMT.list"
+    cp -- "$work_dir/nuclear/$prefix.assembly.nuclear_genome.tidy.fa" "$work_dir/final/$prefix.nuclear_genome.tidy.fa"
+    python3 "$LRSDAY_HOME/scripts/integrate_annotation_gff3.py" \
+        --genome "$work_dir/final/$prefix.nuclear_genome.tidy.fa" \
+        --output "$work_dir/final/$prefix.nuclear_genome.tidy.gff3" \
+        --cds-output "$work_dir/final/$prefix.nuclear_genome.tidy.cds.fa" "${gff_inputs[@]}"
+    "$perl_bin" "$LRSDAY_HOME/scripts/cds2protein.pl" \
+        -i "$work_dir/final/$prefix.nuclear_genome.tidy.cds.fa" \
+        -p "$work_dir/final/$prefix.nuclear_genome.tidy" -t 1
+    if [[ $has_mito == yes ]]; then
+        # Module 15 retains the mitochondrial FASTA even without annotation.
+        "$perl_bin" "$LRSDAY_HOME/scripts/select_fasta_by_list.pl" -i "$genome_assembly" \
+            -l "$work_dir/final/$prefix.assembly.chrMT.list" -m normal -o "$work_dir/final/mitochondrial.fa"
+        "$perl_bin" "$LRSDAY_HOME/scripts/tidy_fasta.pl" -i "$work_dir/final/mitochondrial.fa" \
+            -o "$work_dir/final/$prefix.mitochondrial_genome.tidy.fa"
+    fi
     if [[ $annotate_mito == yes ]]; then
         gff_inputs+=("$work_dir/orthology/$prefix.mitochondrial_genome.SGD_orthology_mapped.gff3")
+        python3 "$LRSDAY_HOME/scripts/integrate_annotation_gff3.py" \
+            --genome "$work_dir/final/$prefix.mitochondrial_genome.tidy.fa" \
+            --output "$work_dir/final/$prefix.mitochondrial_genome.tidy.gff3" \
+            --cds-output "$work_dir/final/$prefix.mitochondrial_genome.tidy.cds.fa" \
+            "$work_dir/orthology/$prefix.mitochondrial_genome.SGD_orthology_mapped.gff3"
+        "$perl_bin" "$LRSDAY_HOME/scripts/cds2protein.pl" \
+            -i "$work_dir/final/$prefix.mitochondrial_genome.tidy.cds.fa" \
+            -p "$work_dir/final/$prefix.mitochondrial_genome.tidy" -t "$mito_genetic_code"
     fi
     python3 "$LRSDAY_HOME/scripts/integrate_annotation_gff3.py" \
-        --genome "$genome_assembly" --output "$work_dir/$prefix.annotation.gff3" "${gff_inputs[@]}"
-    validate_file "integrated GFF3" "$work_dir/$prefix.annotation.gff3"
+        --genome "$genome_assembly" --output "$work_dir/final/$prefix.annotation.gff3" "${gff_inputs[@]}"
+    local filename
+    for filename in "${final_outputs[@]}"; do
+        [[ -f $work_dir/final/$filename && -r $work_dir/final/$filename ]] || die "final output missing: $filename"
+        case $filename in
+            *.tidy.cds.fa|*.tidy.trimmed_cds.fa|*.tidy.pep.fa|*.tidy.trimmed_cds.log|*.tidy.manual_check.list)
+                ;; # No coding models or no translation warnings is valid.
+            *) validate_file "final output" "$work_dir/final/$filename" ;;
+        esac
+    done
+    local compartment
+    for compartment in nuclear mitochondrial; do
+        filename="$work_dir/final/$prefix.${compartment}_genome.tidy"
+        if [[ -s $filename.cds.fa ]]; then
+            validate_fasta "final CDS" "$filename.cds.fa"
+            validate_fasta "final trimmed CDS" "$filename.trimmed_cds.fa"
+            validate_fasta "final proteins" "$filename.pep.fa"
+        fi
+    done
 }
 
 cleanup_annotation() {
@@ -436,7 +480,11 @@ cleanup_annotation() {
         if [[ $status == 0 ]]; then
             rm -rf -- "$work_dir"
         else
-            echo "Annotation failed; previous GFF3 preserved. Diagnostic work: $work_dir" >&2
+            if [[ ${publication_started:-no} == yes ]]; then
+                echo "Publication failed; final outputs may be incomplete. Diagnostic work: $work_dir" >&2
+            else
+                echo "Annotation failed; previous final outputs preserved. Diagnostic work: $work_dir" >&2
+            fi
         fi
     fi
     rmdir -- "$annotation_lock"
@@ -525,18 +573,42 @@ main() {
     # original FASTA headers, and makes every generated file cleanup-owned.
     cp -- "$genome_assembly" "$work_dir/$prefix.assembly.fa"
     genome_assembly="$work_dir/$prefix.assembly.fa"
-    annotate_mito=no
-    if [[ $include_mito == yes ]] && awk -v tags="$chrMT_tag" '
+    has_mito=no
+    if awk -v tags="$chrMT_tag" '
         BEGIN {n = split(tags, names, ";"); for (i = 1; i <= n; i++) wanted[names[i]] = 1}
         /^>/ {id = substr($1, 2); if (id in wanted) found = 1}
         END {exit !found}
     ' "$genome_assembly"; then
-        annotate_mito=yes
+        has_mito=yes
     fi
+    annotate_mito=no
+    [[ $has_mito == no || $include_mito == no ]] || annotate_mito=yes
+    final_outputs=("$prefix.assembly.chrMT.list")
+    local compartment suffix filename
+    for compartment in nuclear mitochondrial; do
+        for suffix in fa gff3 cds.fa trimmed_cds.fa pep.fa trimmed_cds.log manual_check.list; do
+            filename="$prefix.${compartment}_genome.tidy.$suffix"
+            [[ ! -d $output_dir/$filename ]] || die "final output destination is a directory: $filename"
+            if [[ $compartment == nuclear || $annotate_mito == yes || ( $has_mito == yes && $suffix == fa ) ]]; then
+                final_outputs+=("$filename")
+            fi
+        done
+    done
+    [[ ! -d $output_dir/$prefix.assembly.chrMT.list ]] || die "chrMT list destination is a directory"
+    final_outputs+=("$prefix.annotation.gff3")
     # pipefail propagates stage/tool failures and logging failures. Append keeps
     # evidence from previous failed invocations while removing scratch on success.
     run_annotation 2>&1 | tee -a "$log_dir/$prefix.annotation.log"
-    mv -f -- "$work_dir/$prefix.annotation.gff3" "$output_dir/$prefix.annotation.gff3"
+    publication_started=yes
+    for filename in "${final_outputs[@]}"; do
+        mv -f -- "$work_dir/final/$filename" "$output_dir/$filename"
+    done
+    # Remove only obsolete mitochondrial exports owned by this prefix.
+    for suffix in fa gff3 cds.fa trimmed_cds.fa pep.fa trimmed_cds.log manual_check.list; do
+        if [[ $annotate_mito == no && ( $has_mito == no || $suffix != fa ) ]]; then
+            rm -f -- "$output_dir/$prefix.mitochondrial_genome.tidy.$suffix"
+        fi
+    done
     printf 'Final annotation: %s\n' "$output_dir/$prefix.annotation.gff3"
 }
 

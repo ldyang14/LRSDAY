@@ -1,8 +1,9 @@
 # aa.annotation
 
 Annotate a reviewed yeast assembly with the LRSDAY 08–15 workflow, using
-EviAnn for nuclear genes. Successful runs retain one whole-assembly
-`PREFIX.annotation.gff3` and a run log, and remove their intermediate files.
+EviAnn for nuclear genes. Successful runs retain the same final file types as
+module 15, plus the whole-assembly `PREFIX.annotation.gff3` and a run log,
+and remove their intermediate files.
 
 Run from `aa.annotation` in a copied LRSDAY project. Start with `make help`; the
 Make wrapper supports a single assembly or a selected batch. Direct Bash
@@ -110,7 +111,7 @@ tracked by the marker; use `RESUME=no` after changing these dependencies.
 
 Failures write `LOG_DIR/PREFIX.annotation.error` with captured output and
 exit status; a successful retry removes that error report. The module manages
-its final GFF3, run log, locks, scratch cleanup, and preservation on failure.
+its final exports, run log, locks, scratch cleanup, and preservation on failure.
 
 Use `make help` for defaults. Module configuration and reference overrides can
 be supplied as Make variables, for example `INCLUDE_MITO=no` or
@@ -171,7 +172,15 @@ invocation and preserve the previous final GFF3 and diagnostic work.
 
 ## Outputs, cleanup, and retries
 
-Successful runs retain only these generated files:
+Successful runs retain the module-15 final outputs in `OUTPUT_DIR`:
+
+- `SAMPLE.assembly.chrMT.list`: configured mitochondrial contig names.
+- `SAMPLE.nuclear_genome.tidy.fa` and `.tidy.gff3`: nuclear assembly and integrated annotation.
+- `SAMPLE.nuclear_genome.tidy.cds.fa`, `.tidy.trimmed_cds.fa`, and `.tidy.pep.fa`: coding mRNA sequences and translated proteins.
+- `SAMPLE.nuclear_genome.tidy.trimmed_cds.log` and `.tidy.manual_check.list`: translation trimming and manual-check reports.
+- The same seven `SAMPLE.mitochondrial_genome.tidy.*` files when mitochondrial annotation is enabled and matching contigs exist. With `INCLUDE_MITO=no`, matching contigs still produce `.tidy.fa`, as in module 15 with no mitochondrial gene input. No mitochondrial files are retained when no matching contigs exist.
+
+The existing combined output and Make logs are also retained:
 
 - `SAMPLE.annotation.gff3`: combined nuclear and mitochondrial annotations.
 - `logs/SAMPLE.annotation.log`: appended stage/tool output across Make invocations.
@@ -185,12 +194,28 @@ These log/error paths are relative to `OUTPUT_DIR` with the default Make
 settings; both follow `LOG_DIR` when overridden. Direct Bash execution defaults
 to keeping the run log in `OUTPUT_DIR`, unless `LOG_DIR` is supplied.
 
-All generated FASTAs, per-stage GFFs, alignments, databases, tool outputs, and
-scratch files reside in a new `.SAMPLE.aa.annotation.work.XXXXXX` directory
-under `OUTPUT_DIR` (the module directory by default). After validation, the final GFF3 atomically replaces the
-previous output and that work directory is removed. Inputs, references, old
-numbered-module outputs, and unrelated files are preserved. On failure, the
-work directory remains for diagnosis and the previous final GFF3 is preserved.
+Compartment GFF3 exports use the same full-record integrator as the combined
+GFF3, preserving EviAnn pseudogenes, IDs, attributes and hierarchy. Coding FASTAs
+include `gene`/`mRNA` models with CDS features and use module-15
+`gene|mRNA|Name` headers (missing `Name` falls back to `ID`). Pseudogenic and
+noncoding models remain in GFF3 and do not produce coding sequences. CDS pieces
+are concatenated by genomic coordinate and reverse-complemented on the minus
+strand, matching module 15's extraction convention. The existing
+`cds2protein.pl` generates trimmed CDS, proteins and reports with table 1 for
+nuclear genes and `MITO_GENETIC_CODE` for mitochondrial genes. Coding FASTAs may
+be empty when no coding models remain; reports may be empty when no issues occur.
+
+All exports and intermediate files are generated in a new
+`.SAMPLE.aa.annotation.work.XXXXXX` directory under `OUTPUT_DIR` (the module
+directory by default). Every required export is validated before publication.
+Each file atomically replaces its previous output; the combined GFF3 is published
+last, and Make writes its completion marker only after the full set is checked.
+Publication of the set is not a single filesystem transaction. Successful reruns
+remove obsolete mitochondrial exports for this prefix when contigs disappear or
+mitochondrial annotation is disabled. The work directory is then removed. Inputs,
+references, old numbered-module outputs, and unrelated files are preserved. On failure, the
+work directory remains for diagnosis; annotation/export failures preserve
+the previous final files before publication.
 Inspect the log, the Make error report when present, and the diagnostic work
 path printed on failure. Fix the cause and repeat the same command to retry.
 Retained failed-run work is not reused or deleted by later runs; remove it
@@ -220,7 +245,7 @@ absolute paths are recommended.
 | `PROTEINORTHO_SEARCH` | `diamond` | Orthology backend: `diamond` or `blastp` |
 | `X_COMPLETENESS_CUTOFF` | `300` | X-element completeness cutoff, bp |
 | `Y_COMPLETENESS_CUTOFF` | `3500` | Y′ completeness cutoff, bp |
-| `OUTPUT_DIR` | Module directory | Final GFF3, locks, and scratch |
+| `OUTPUT_DIR` | Module directory | Final exports, locks, and scratch |
 | `LOG_DIR` | `OUTPUT_DIR/logs` with Make; `OUTPUT_DIR` with Bash | Run logs and Make failure reports |
 | `LRSDAY_HOME` | Two levels above the module script | Installed LRSDAY root |
 | `PERL_BIN` | `perl` on `PATH` after loading `env.sh` | Interpreter matching the installed CPAN XS modules |
