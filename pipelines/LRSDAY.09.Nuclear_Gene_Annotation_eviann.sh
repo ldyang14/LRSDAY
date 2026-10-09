@@ -4,7 +4,10 @@ set -euo pipefail
 
 #######################################
 # load environment variables for LRSDAY
+# Legacy generated env.sh may expand an unset PERL5LIB.
+set +u
 source ./../../env.sh
+set -u
 
 #######################################
 # set project-specific variables
@@ -57,6 +60,10 @@ validate_fasta() {
 [[ $debug == yes || $debug == no ]] || die "debug must be 'yes' or 'no': $debug"
 validate_file "genome assembly" "$genome_assembly"
 [[ -x $eviann_runner ]] || die "EviAnn runner is not executable: $eviann_runner"
+
+# Scope the Perl environment to EviAnn instead of the legacy CPAN/MAKER tree.
+source "$LRSDAY_HOME/scripts/eviann_perl_env.sh"
+configure_eviann_perl "$trnascan_bin" || die "cannot configure EviAnn Perl"
 
 # Hold the lock while selecting previous evidence and replacing this prefix's outputs.
 module09_lock="$(pwd -P)/.${prefix}.LRSDAY.09.lock"
@@ -118,12 +125,12 @@ echo "Transcript evidence: $transcript_evidence"
 echo "Protein evidence: $protein_evidence"
 
 printf '%s\n' "$chrMT_tag" | tr ';' '\n' > "$chrmt_list"
-perl "$LRSDAY_HOME/scripts/select_fasta_by_list.pl" \
+"$perl_bin" "$LRSDAY_HOME/scripts/select_fasta_by_list.pl" \
     -i "$genome_assembly" \
     -l "$chrmt_list" \
     -m reverse \
     -o "$nuclear_genome"
-perl "$LRSDAY_HOME/scripts/tidy_fasta.pl" \
+"$perl_bin" "$LRSDAY_HOME/scripts/tidy_fasta.pl" \
     -i "$nuclear_genome" \
     -o "$tidy_genome"
 
@@ -146,7 +153,7 @@ validate_file "EviAnn GFF3" "$eviann_gff"
 validate_file "EviAnn protein FASTA" "$eviann_proteins"
 validate_file "EviAnn transcript FASTA" "$eviann_transcripts"
 
-perl "$LRSDAY_HOME/scripts/annotate_pseudogenes_in_gff3.pl" \
+"$perl_bin" "$LRSDAY_HOME/scripts/annotate_pseudogenes_in_gff3.pl" \
     --genome "$tidy_genome" \
     --gff "$eviann_gff" \
     --output "$genome_tag.nuclear_genome.gff3" \
@@ -154,7 +161,7 @@ perl "$LRSDAY_HOME/scripts/annotate_pseudogenes_in_gff3.pl" \
 cp -- "$eviann_proteins" "$genome_tag.nuclear_genome.pep.fa"
 cp -- "$eviann_transcripts" "$genome_tag.nuclear_genome.transcripts.fa"
 
-perl "$LRSDAY_HOME/scripts/prepare_eviann_poff.pl" \
+"$perl_bin" "$LRSDAY_HOME/scripts/prepare_eviann_poff.pl" \
     --gff "$genome_tag.nuclear_genome.gff3" \
     --proteins "$genome_tag.nuclear_genome.pep.fa" \
     --transcripts "$genome_tag.nuclear_genome.transcripts.fa" \

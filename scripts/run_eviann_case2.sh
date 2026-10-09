@@ -33,6 +33,11 @@ Environment:
   EVIANN_THREADS      default thread count when THREADS is omitted
   EVIANN_BIN          EviAnn command or local executable (default: eviann.sh)
   TRNASCAN_BIN        tRNAscan-SE command or local executable (default: tRNAscan-SE)
+  PERL_BIN           Perl executable (default: perl on PATH)
+  EVIANN_PERL5LIB     optional compatible extra Perl libraries (absolute paths)
+
+Inherited PERL5LIB, PERLLIB and PERL5OPT are isolated from this run to avoid
+CPAN/core XS ABI mismatches. tRNAscan-SE's own library directories are retained.
 
 Example:
   EVIANN_BIN=/path/EviAnn-2.0.5/bin/eviann.sh run_eviann_case2.sh \
@@ -172,8 +177,15 @@ eviann_bin=${EVIANN_BIN:-eviann.sh}
 trnascan_bin=${TRNASCAN_BIN:-tRNAscan-SE}
 eviann_bin=$(resolve_executable "$eviann_bin" "EviAnn executable")
 trnascan_bin=$(resolve_executable "$trnascan_bin" "tRNAscan-SE executable")
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/eviann_perl_env.sh"
+configure_eviann_perl "$trnascan_bin" || die "cannot configure EviAnn Perl"
 eviann_command=("$eviann_bin")
 trnascan_command=("$trnascan_bin")
+# The legacy tRNAscan-SE shebang is /usr/bin/perl, bypassing PERL_BIN/PATH.
+trnascan_shebang=$(head -n 1 -- "$trnascan_bin")
+if [[ $trnascan_shebang == '#!'*perl* ]]; then
+    trnascan_command=("$perl_bin" "$trnascan_bin")
+fi
 
 if ! "${eviann_command[@]}" --version >/dev/null; then
     die "EviAnn preflight failed; old results were not removed"

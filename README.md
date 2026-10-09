@@ -77,6 +77,26 @@ module without examining evidence changes. After the desired final pass, use
 `all RESUME=yes` to update downstream modules. Existing project copies need the
 updated module script; changing `Project_Template` does not update them.
 
+Module 09 and `scripts/run_eviann_case2.sh` isolate their Perl environment from
+the legacy CPAN tree exported by `env.sh`. Inherited `PERL5LIB`, `PERLLIB`, and
+`PERL5OPT` can make a different Perl load an incompatible `Encode.so` (for
+example, `undefined symbol: Perl_xs_apiversion_bootcheck`). The EviAnn workflow
+uses Perl's core libraries plus tRNAscan-SE's own `bin` and
+`lib/tRNAscan-SE` directories, and checks `Encode` before preparing evidence or
+removing runner results. Other LRSDAY modules keep their CPAN environment.
+
+Set `PERL_BIN=/absolute/path/to/perl` to select an interpreter. Module 09's
+helpers and Perl-based tRNAscan-SE use it explicitly; its directory is also
+prepended to `PATH` for EviAnn's child commands. If a custom installation needs
+extra Perl modules, set `EVIANN_PERL5LIB` to compatible library directories
+(absolute paths separated by `:`). Those libraries must match the selected
+Perl; an incompatible override fails the preflight and preserves old outputs.
+Do not delete the shared CPAN tree to repair EviAnn.
+
+For an existing server/project installation, deploy the updated Module 09
+script, `scripts/run_eviann_case2.sh`, and **`scripts/eviann_perl_env.sh`**
+together. Updating this local repository alone does not repair a server copy.
+
 To use its results in module 14, change the three nuclear annotation paths in
 `14.Gene_Orthology_Identification/LRSDAY.14.Gene_Orthology_Identification.sh`
 from `09.Nuclear_Gene_Annotation` to `09.Nuclear_Gene_Annotation_eviann`.
