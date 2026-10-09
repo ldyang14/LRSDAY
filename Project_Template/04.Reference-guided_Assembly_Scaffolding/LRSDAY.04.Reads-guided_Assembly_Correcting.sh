@@ -10,6 +10,7 @@ if [[ ${1:-} == --help ]]; then
         'Usage: bash LRSDAY.04.Reads-guided_Assembly_Correcting.sh PREFIX FASTQ_PREFIX [THREADS] [OUTDIR] [RUN_CRAQ]' \
         'Inputs: PREFIX.Final.fasta.raw.fa in the current directory and FASTQ_PREFIX.trimmed.fastq.gz in READS_DIR.' \
         'Reads and CRAQ installation are required only when RUN_CRAQ=true.' \
+        'CRAQ uses the launcher and existing Perl selected by install_dependencies.sh (CRAQ_PERL_BIN).' \
         'READS_DIR defaults to ../00.Long_Reads/nanopore_basecalled_fast5_files.' \
         'Defaults: THREADS=8, OUTDIR=PREFIX, RUN_CRAQ=true. Use false to scaffold PREFIX.Final.fasta.raw.fa directly.' \
         'Rescaffolding work and PREFIX.assembly.final.* outputs are written in this Module 04 directory.' \
@@ -70,7 +71,7 @@ source ../../env.sh
 set -u
 if [[ $run_craq_enabled == true ]]; then
     [[ -n ${craq_dir:-} && -x $craq_dir/craq ]] || fail 'CRAQ launcher is missing from the Conda environment.'
-    [[ -x $craq_dir/perl && -f $craq_dir/../CRAQ/bin/craq && -f $craq_dir/../CRAQ/.source_commit ]] || \
+    [[ -f $craq_dir/../CRAQ/bin/craq && -f $craq_dir/../CRAQ/.source_commit ]] || \
         fail 'CRAQ archive installation is incomplete; rerun install_dependencies.sh.'
 fi
 command -v ps2pdf >/dev/null 2>&1 || fail 'ps2pdf is required to create the dotplot PDF.'
@@ -162,8 +163,9 @@ run_craq() {
     [[ ! -e $outdir && ! -L $outdir ]] || fail "Output path changed before CRAQ: $outdir"
     run_started=1
     # CRAQ's -d and -D options need case-sensitive Perl option parsing.
-    # Its Conda Perl must not load XS modules built for LRSDAY's shared Perl.
-    env -u PERL5LIB -u PERLLIB \
+    # The launcher selects the existing Perl; retain its LRSDAY module libraries.
+    # Add CRAQ's conda tools for commands invoked by the Perl entry point.
+    env PATH="$craq_dir:$PATH" \
         PERL5OPT="${PERL5OPT:+$PERL5OPT }-MGetopt::Long=:config,no_ignore_case" \
         "$craq_dir/craq" \
         -g "$assembly" \

@@ -693,6 +693,16 @@ echo ""
 echo "[$(timestamp)] Installing CRAQ ..."
 craq_dir="$build_dir/craq_conda_env/bin"
 craq_source_dir="$build_dir/craq_conda_env/CRAQ"
+# Select Perl before creating the conda environment or removing an old one.
+craq_perl_bin="${CRAQ_PERL_BIN:-$(command -v perl || true)}"
+if [[ $craq_perl_bin != /* ]] || [ ! -x "$craq_perl_bin" ]; then
+    echo "CRAQ requires an existing Perl executable; set CRAQ_PERL_BIN to its absolute path." >&2
+    exit 1
+fi
+if ! "$craq_perl_bin" -MEncode -e '1'; then
+    echo "CRAQ Perl cannot load Encode; check the selected Perl and PERL5LIB: $craq_perl_bin" >&2
+    exit 1
+fi
 if [ -z "$(check_installed "$craq_dir")" ] || [ ! -x "$craq_dir/craq" ] || \
     [ ! -f "$craq_source_dir/bin/craq" ] || \
     [ "$(cat "$craq_source_dir/.source_commit" 2>/dev/null)" != "$CRAQ_COMMIT" ]; then
@@ -703,7 +713,7 @@ if [ -z "$(check_installed "$craq_dir")" ] || [ ! -x "$craq_dir/craq" ] || \
     cd "$build_dir"
     clean "$build_dir/craq_conda_env"
     "$miniconda3_dir/conda" create -y --override-channels -c conda-forge -c bioconda \
-        -p "$build_dir/craq_conda_env" bc 'minimap2>=2.17' 'perl>=5' \
+        -p "$build_dir/craq_conda_env" bc 'minimap2>=2.17' \
         'python>=3.7' python_circos 'samtools>=1.3.1'
     craq_archive="$build_dir/craq_conda_env/CRAQ-${CRAQ_COMMIT}.tar.gz"
     download "$CRAQ_DOWNLOAD_URL" "$craq_archive"
@@ -715,17 +725,18 @@ if [ -z "$(check_installed "$craq_dir")" ] || [ ! -x "$craq_dir/craq" ] || \
     fi
     rm "$craq_archive"
     printf '%s\n' "$CRAQ_COMMIT" > "$craq_source_dir/.source_commit"
-    cat > "$craq_dir/craq" <<EOF
-#!/usr/bin/env bash
-exec "$craq_dir/perl" "$craq_source_dir/bin/craq" "\$@"
-EOF
-    chmod +x "$craq_dir/craq"
-    if [ ! -x "$craq_dir/craq" ]; then
-        echo "CRAQ executable not found: $craq_dir/craq" >&2
-        exit 1
-    fi
-    note_installed "$craq_dir"
 fi
+# Refresh the launcher even when the conda environment is already installed.
+{
+    printf '%s\n' '#!/usr/bin/env bash'
+    printf 'exec %q %q "$@"\n' "$craq_perl_bin" "$craq_source_dir/bin/craq"
+} > "$craq_dir/craq"
+chmod +x "$craq_dir/craq"
+if [ ! -x "$craq_dir/craq" ]; then
+    echo "CRAQ executable not found: $craq_dir/craq" >&2
+    exit 1
+fi
+note_installed "$craq_dir"
 PATH="$craq_dir:${PATH}"
 
 # ------------- Canu -------------------
