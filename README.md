@@ -15,6 +15,36 @@ Long-read sequencing technologies have become increasingly popular in genome pro
 
 ![LRSDAY_flowchart](https://github.com/yjx1217/LRSDAY/blob/master/LRSDAY_flowchart.png)
 
+## Integrated annotation module
+
+[`Project_Template/aa.annotation`](Project_Template/aa.annotation/README.md)
+combines annotation stages 08–15 in one module using EviAnn for nuclear genes.
+It annotates centromeres, nuclear genes/tRNAs, mitochondria, TEs, X and Y′
+elements, maps SGD orthology, and retains `PREFIX.annotation.gff3` plus a run
+log. Successful runs remove their intermediate work; failures preserve the
+previous final GFF3 and retain diagnostic work.
+
+Set `EVIANN_ROUNDS=1`, `2`, or `3` with the module's Makefile (default `1`), or
+pass the round count as the fifth Bash argument. Round 1 uses configured evidence;
+each subsequent round follows Module 09's evidence strategy: use the preceding
+round's PoFF transcripts and merge its full proteins with the bundled database,
+then cluster with CD-HIT. Only the last round supplies the integrated nuclear
+annotation. Each invocation starts fresh at Round 1.
+
+The module's Makefile writes `LOG_DIR/PREFIX.annotation.done` after success and
+skips current completed samples by default. Use `RESUME=no` to force annotation;
+direct Bash invocation always runs. See the module documentation for marker
+invalidation and reference-change handling.
+
+```bash
+cd Project_Template/aa.annotation
+bash LRSDAY.aa.annotation.sh SAMPLE /absolute/path/SAMPLE.assembly.final.fa chrMT 8
+```
+
+See the module documentation for reference overrides, mitochondrial settings,
+deployment, and cleanup behavior. Existing copied projects need the new module
+and `scripts/integrate_annotation_gff3.py` installed together.
+
 ## Alternative EviAnn nuclear-gene module
 
 `Project_Template/09.Nuclear_Gene_Annotation_eviann` is an alternative to the
