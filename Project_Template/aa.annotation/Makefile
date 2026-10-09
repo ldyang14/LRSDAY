@@ -107,6 +107,7 @@ help:
 	    'MODULE_DIR, MODULE_SCRIPT, OUTPUT_DIR, LOG_DIR, ASSEMBLY_DIR and module reference settings can be overridden.' \
 	    'PERL_BIN=/absolute/path/perl selects the interpreter matching LRSDAY CPAN modules.' \
 	    'Final GFF3: OUTPUT_DIR/PREFIX.annotation.gff3.' \
+	    'Also retain module-15 nuclear/mitochondrial tidy FASTA, GFF3, CDS/proteins, reports and chrMT list.' \
 	    'Logs/errors: LOG_DIR/PREFIX.annotation.log and PREFIX.annotation.error (default: OUTPUT_DIR/logs).'  \
 	    'Markers: LOG_DIR/PREFIX.annotation.done; RESUME=yes skips current completed samples; RESUME=no forces reruns.' \
 	    'Missing outputs or changed inputs/settings rerun a sample; table edits do not invalidate other samples.' \
@@ -160,10 +161,32 @@ $(DONE_MARKERS): $(call make_path,$(LOG_DIR))/%.annotation.done: FORCE
 	[[ -r "$$script" && -f "$$script" ]] || { echo "Module script missing: $$script" >&2; exit 1; }; \
 	signature=$$(printf '%s\0' "$$PWD" "$$assembly" "$$script" "$$OUTPUT_DIR" "$$LOG_DIR" \
 	    $(foreach setting,$(RESUME_SETTINGS),$(call shq,$(setting)=$($(setting)))) | cksum); \
+	has_mito=no; \
+	if awk -v tags=$(call shq,$(CHRMT_TAG)) 'BEGIN { n=split(tags,a,";"); for(i=1;i<=n;i++) wanted[a[i]]=1 } /^>/ { if(substr($$1,2) in wanted) found=1 } END { exit !found }' "$$assembly"; then has_mito=yes; fi; \
+	outputs_valid() { \
+	    local compartment suffix path; \
+	    [[ -f "$$OUTPUT_DIR/$$prefix.annotation.gff3" && -s "$$OUTPUT_DIR/$$prefix.annotation.gff3" && \
+	       -f "$$OUTPUT_DIR/$$prefix.assembly.chrMT.list" && -s "$$OUTPUT_DIR/$$prefix.assembly.chrMT.list" && \
+	       -f "$$LOG_DIR/$$prefix.annotation.log" && -s "$$LOG_DIR/$$prefix.annotation.log" ]] || return 1; \
+	    for compartment in nuclear mitochondrial; do \
+	        for suffix in fa gff3 cds.fa trimmed_cds.fa pep.fa trimmed_cds.log manual_check.list; do \
+	            if [[ "$$compartment" == mitochondrial ]]; then \
+	                [[ "$$has_mito" == yes ]] || continue; \
+	                [[ "$$INCLUDE_MITO" == yes || "$$suffix" == fa ]] || continue; \
+	            fi; \
+	            path="$$OUTPUT_DIR/$$prefix.$${compartment}_genome.tidy.$$suffix"; \
+	            [[ -f "$$path" && -r "$$path" ]] || return 1; \
+	            case "$$suffix" in fa|gff3) [[ -s "$$path" ]] || return 1 ;; esac; \
+	        done; \
+	        if [[ "$$compartment" == mitochondrial && ( "$$has_mito" == no || "$$INCLUDE_MITO" == no ) ]]; then continue; fi; \
+	        path="$$OUTPUT_DIR/$$prefix.$${compartment}_genome.tidy"; \
+	        if [[ -s "$$path.cds.fa" ]]; then \
+	            [[ -s "$$path.trimmed_cds.fa" && -s "$$path.pep.fa" ]] || return 1; \
+	        fi; \
+	    done; \
+	}; \
 	if [[ $(call shq,$(RESUME)) == yes && -f "$$done_file" && ! -L "$$done_file" && \
-	      -f "$$OUTPUT_DIR/$$prefix.annotation.gff3" && -s "$$OUTPUT_DIR/$$prefix.annotation.gff3" && \
-	      -f "$$LOG_DIR/$$prefix.annotation.log" && -s "$$LOG_DIR/$$prefix.annotation.log" && \
-	      $$(cat -- "$$done_file") == "$$signature" ]]; then \
+	      $$(cat -- "$$done_file") == "$$signature" ]] && outputs_valid; then \
 	    current=yes; \
 	    for input_file in "$$assembly" "$$script" \
 	        $(foreach setting,$(REFERENCE_SETTINGS),$(if $(strip $($(setting))),$(call shq,$($(setting))))); do \
@@ -173,8 +196,7 @@ $(DONE_MARKERS): $(call make_path,$(LOG_DIR))/%.annotation.done: FORCE
 	fi; \
 	rm -f -- "$$done_file"; \
 	bash "$$script" "$$prefix" "$$assembly" $(call shq,$(CHRMT_TAG)) $(call shq,$(THREADS)) $(call shq,$(EVIANN_ROUNDS)); \
-	[[ -f "$$OUTPUT_DIR/$$prefix.annotation.gff3" && -s "$$OUTPUT_DIR/$$prefix.annotation.gff3" && \
-	   -f "$$LOG_DIR/$$prefix.annotation.log" && -s "$$LOG_DIR/$$prefix.annotation.log" ]] || { echo "Expected annotation outputs missing for $$prefix" >&2; exit 1; }; \
+	outputs_valid || { echo "Expected annotation outputs missing for $$prefix" >&2; exit 1; }; \
 	marker_tmp=$$(mktemp "$$LOG_DIR/.$$prefix.annotation.done.XXXXXX"); \
 	printf '%s\n' "$$signature" > "$$marker_tmp"; \
 	mv -f -- "$$marker_tmp" "$$done_file"; marker_tmp=; \

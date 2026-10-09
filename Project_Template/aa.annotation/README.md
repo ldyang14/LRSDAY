@@ -93,8 +93,9 @@ two samples concurrently, each using `THREADS` threads. `-k` continues other
 samples after a failure. For example, `-j2 THREADS=8` requests approximately
 16 threads in total. With the default `RESUME=yes`, completed samples are skipped
 when their `.annotation.done` marker matches the current inputs/settings and
-their final GFF3 and log are present and nonempty. Use `RESUME=no` to force a
-fresh annotation, for example:
+all required retained outputs are present (genome FASTAs, GFF3s and run log
+are nonempty; coding FASTAs and translation reports can legitimately be empty).
+Use `RESUME=no` to force a fresh annotation, for example:
 
 ```bash
 make all TABLE=/absolute/path/prefixes.tsv ROW=3 RESUME=no
@@ -185,7 +186,7 @@ The existing combined output and Make logs are also retained:
 - `SAMPLE.annotation.gff3`: combined nuclear and mitochondrial annotations.
 - `logs/SAMPLE.annotation.log`: appended stage/tool output across Make invocations.
 - `logs/SAMPLE.annotation.done`: completion marker created by Make only after
-  successful annotation and validation of the nonempty final GFF3/log.
+  successful annotation and validation of every required retained output.
 
 The Make wrapper also writes `logs/SAMPLE.annotation.error` on failure, containing
 captured command output and the exit status. A failed annotation has no completion
