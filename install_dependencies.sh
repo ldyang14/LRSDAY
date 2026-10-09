@@ -2002,7 +2002,6 @@ echo "export circlator_dir=${circlator_dir}" >> env.sh
 echo "export trimmomatic_dir=${trimmomatic_dir}" >> env.sh
 echo "export bwa_dir=${bwa_dir}" >> env.sh
 echo "export samtools_dir=${samtools_dir}" >> env.sh
-echo 'export PATH="${craq_dir}:${PATH}"' >> env.sh
 echo "export picard_dir=${picard_dir}" >> env.sh
 #echo "export hapog_dir=${hapog_dir}" >> env.sh
 echo "export pilon_dir=${pilon_dir}" >> env.sh
