@@ -478,7 +478,25 @@ cleanup_annotation() {
     trap - EXIT
     if [[ -n ${work_dir:-} && -d $work_dir ]]; then
         if [[ $status == 0 ]]; then
-            rm -rf -- "$work_dir"
+            # The prefix lock is still held. Remove this run and earlier failed
+            # work for exactly this prefix, without following directory symlinks.
+            python3 - "$output_dir" "$prefix" <<'PY' || status=$?
+import os
+import re
+import shutil
+import sys
+
+output_dir, prefix = sys.argv[1:]
+owned_name = re.compile(r"\." + re.escape(prefix) + r"\.aa\.annotation\.work\.[A-Za-z0-9]{6}")
+with os.scandir(output_dir) as entries:
+    owned_dirs = [entry.path for entry in entries
+                  if owned_name.fullmatch(entry.name) and entry.is_dir(follow_symlinks=False)]
+for path in owned_dirs:
+    shutil.rmtree(path)
+PY
+            if [[ $status != 0 ]]; then
+                echo "Final outputs published, but temporary-work cleanup failed: $output_dir" >&2
+            fi
         else
             if [[ ${publication_started:-no} == yes ]]; then
                 echo "Publication failed; final outputs may be incomplete. Diagnostic work: $work_dir" >&2
@@ -487,7 +505,7 @@ cleanup_annotation() {
             fi
         fi
     fi
-    rmdir -- "$annotation_lock"
+    rmdir -- "$annotation_lock" || status=$?
     exit "$status"
 }
 

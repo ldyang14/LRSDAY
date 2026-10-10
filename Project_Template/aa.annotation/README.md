@@ -219,8 +219,10 @@ work directory remains for diagnosis; annotation/export failures preserve
 the previous final files before publication.
 Inspect the log, the Make error report when present, and the diagnostic work
 path printed on failure. Fix the cause and repeat the same command to retry.
-Retained failed-run work is not reused or deleted by later runs; remove it
-manually when diagnosis is complete.
+Failed-run work is retained until a successful retry. After publishing its final
+outputs, a successful run removes its own work directory and earlier failed-work
+directories for the same exact prefix while still holding the prefix lock.
+Other prefixes, unrelated directories and directory symlinks are preserved.
 
 The `.SAMPLE.aa.annotation.lock` directory prevents concurrent annotation runs of
 one prefix into the same output directory. Make additionally holds
