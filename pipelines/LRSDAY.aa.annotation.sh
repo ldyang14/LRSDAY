@@ -23,7 +23,6 @@ Environment overrides (use absolute paths):
   LRSDAY_HOME             installation root (default: two levels above script)
   OUTPUT_DIR              output directory (default: script directory)
   LOG_DIR                 run log directory (default: OUTPUT_DIR)
-  PERL_BIN                Perl executable matching installed CPAN modules (default: perl on PATH)
   INCLUDE_MITO=yes|no      annotate mitochondria when present (default: yes)
   MITO_GENETIC_CODE=3      mitochondrial translation table
   PROTEINORTHO_SEARCH=diamond|blastp
@@ -399,7 +398,7 @@ validate_perl_environment() (
     printf 'Perl executable: %s\nPERL5LIB: %s\n' "$perl_bin" "${PERL5LIB:-}"
     "$perl_bin" -MConfig -MEncode -MGetopt::Long -e \
         'printf "Perl version: %s; architecture: %s; Encode: %s\n", $], $Config{archname}, $INC{"Encode.pm"};' ||
-        die "Perl cannot load its required modules. Set PERL_BIN to the Perl used to build the LRSDAY CPAN tree, or rebuild that tree for the selected Perl. Do not mix Perl versions through PERL5LIB."
+        die "Perl cannot load its required modules. Put the Perl used to build the LRSDAY CPAN tree on PATH, or rebuild that tree for the selected Perl. Do not mix Perl versions through PERL5LIB."
 )
 
 run_annotation() {
@@ -535,11 +534,12 @@ main() {
     source "$LRSDAY_HOME/env.sh"
     set -u
     LRSDAY_HOME=$(cd -- "$LRSDAY_HOME" && pwd -P)
-    perl_bin=$(command -v -- "${PERL_BIN:-perl}") || die "PERL_BIN is unavailable: ${PERL_BIN:-perl}"
-    [[ -x $perl_bin ]] || die "PERL_BIN is not executable: $perl_bin"
+    # This module selects Perl from the loaded environment, including its
+    # EviAnn child; ignore interpreter overrides inherited from other modules.
+    unset PERL_BIN
+    perl_bin=$(command -v perl) || die "Perl is unavailable on PATH"
+    [[ -x $perl_bin ]] || die "Perl on PATH is not executable: $perl_bin"
     perl_bin=$(absolute_path "$perl_bin")
-    # Prefer the same installation for child commands using /usr/bin/env perl.
-    export PATH="$(dirname -- "$perl_bin"):$PATH"
     include_mito=${INCLUDE_MITO:-yes}
     mito_genetic_code=${MITO_GENETIC_CODE:-3}
     proteinortho_search=${PROTEINORTHO_SEARCH:-diamond}

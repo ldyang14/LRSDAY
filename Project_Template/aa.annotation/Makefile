@@ -27,8 +27,10 @@ Y_COMPLETENESS_CUTOFF ?= 3500
 # Pass settings via the environment, without reconstructing shell assignments.
 export OUTPUT_DIR LOG_DIR INCLUDE_MITO MITO_GENETIC_CODE PROTEINORTHO_SEARCH
 export X_COMPLETENESS_CUTOFF Y_COMPLETENESS_CUTOFF
+# aa.annotation uses Perl on PATH; do not forward another module's override.
+unexport PERL_BIN
 # Optional reference/path overrides stay unset unless supplied by the caller.
-OPTIONAL_SETTINGS := PERL_BIN LRSDAY_HOME CENTROMERE_QUERY TRANSCRIPT_EVIDENCE PROTEIN_EVIDENCE \
+OPTIONAL_SETTINGS := LRSDAY_HOME CENTROMERE_QUERY TRANSCRIPT_EVIDENCE PROTEIN_EVIDENCE \
     TE_LIBRARY LTR_LIBRARY X_HMM_QUERY Y_QUERY REF_POFF_FAA REF_POFF_GFF CDHIT_BIN CDHIT_MEMORY_MB
 $(foreach setting,$(OPTIONAL_SETTINGS),$(if $(filter undefined,$(origin $(setting))),,$(eval export $(setting))))
 
@@ -105,7 +107,7 @@ help:
 	    'EVIANN_ROUNDS=1 (1, 2, or 3): later rounds use PoFF transcripts and CD-HIT-clustered previous + bundled proteins.' \
 	    'CDHIT_BIN=cd-hit CDHIT_MEMORY_MB=16000: needed only when EVIANN_ROUNDS exceeds 1.' \
 	    'MODULE_DIR, MODULE_SCRIPT, OUTPUT_DIR, LOG_DIR, ASSEMBLY_DIR and module reference settings can be overridden.' \
-	    'PERL_BIN=/absolute/path/perl selects the interpreter matching LRSDAY CPAN modules.' \
+	    'Perl is selected from PATH after loading the LRSDAY environment.' \
 	    'Final GFF3: OUTPUT_DIR/PREFIX.annotation.gff3.' \
 	    'Also retain module-15 nuclear/mitochondrial tidy FASTA, GFF3, CDS/proteins, reports and chrMT list.' \
 	    'Logs/errors: LOG_DIR/PREFIX.annotation.log and PREFIX.annotation.error (default: OUTPUT_DIR/logs).'  \

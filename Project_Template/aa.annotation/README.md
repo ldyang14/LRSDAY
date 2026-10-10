@@ -43,7 +43,7 @@ make run PREFIX=SAMPLE ASSEMBLY=../04.Reference-guided_Assembly_Scaffolding/SAMP
 
 Use the reviewed final assembly, which is the batch wrapper's default input,
 rather than CRAQ's intermediate `SAMPLE/runAQI_out/out_correct.fa`.
-`PERL_BIN` selects annotation's Perl separately; it must match annotation's
+Annotation uses `perl` on `PATH` after loading `env.sh`; it must match the
 installed CPAN modules. Setting `CRAQ_PERL_BIN` during annotation does not
 change the interpreter embedded in the CRAQ launcher.
 
@@ -251,7 +251,6 @@ absolute paths are recommended.
 | `OUTPUT_DIR` | Module directory | Final exports, locks, and scratch |
 | `LOG_DIR` | `OUTPUT_DIR/logs` with Make; `OUTPUT_DIR` with Bash | Run logs and Make failure reports |
 | `LRSDAY_HOME` | Two levels above the module script | Installed LRSDAY root |
-| `PERL_BIN` | `perl` on `PATH` after loading `env.sh` | Interpreter matching the installed CPAN XS modules |
 | `CDHIT_BIN` | `cd-hit` on `PATH` | Protein clustering executable for later rounds |
 | `CDHIT_MEMORY_MB` | `16000` | CD-HIT memory limit in MB; nonnegative integer |
 
@@ -330,17 +329,12 @@ perl -MEncode -e 'print "$^X\n$INC{q(Encode.pm)}\n"'
 /usr/bin/perl -MEncode -e 'print "$^X\n$INC{q(Encode.pm)}\n"'
 ```
 
-Select the interpreter used for the existing CPAN build. For example, if the
-system-Perl probe succeeds and it is the matching installed runtime:
-
-```bash
-make run PREFIX=SAMPLE ASSEMBLY=/absolute/path/assembly.fa PERL_BIN=/usr/bin/perl
-```
-
-`PERL_BIN` controls the module's shared-helper calls; its installation directory
-is also preferred on child processes' `PATH`. External scripts with an absolute
-Perl shebang retain their own interpreter. Use a consistent installed runtime
-for their dependencies as well.
+Ensure that `perl` on `PATH` after loading `env.sh` matches the existing CPAN
+build. Configure that PATH in the installation or active shell environment;
+this module has no separate Perl interpreter setting. It ignores inherited
+`PERL_BIN` values, including for its EviAnn runner. External scripts with an
+absolute Perl shebang retain their own interpreter. Use a consistent installed
+runtime for their dependencies as well.
 
 If no available interpreter matches the compiled tree, rebuild the CPAN
 modules for the chosen Perl in a separate environment/tree and update its
