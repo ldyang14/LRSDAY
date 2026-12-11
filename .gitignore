@@ -3,3 +3,5 @@
 tests
 tasks
 checks
+__pycache__
+.agents
